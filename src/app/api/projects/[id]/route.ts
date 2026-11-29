@@ -526,7 +526,9 @@ export async function PATCH(
               }
             }
           }
+          const existingById = new Map((proj.scaffoldingItems || []).map((s: any) => [s.id, s]));
           proj.scaffoldingItems = body.scaffoldingItems.map((it: any, idx: number) => {
+            const existingItem = existingById.get(it.id) || {};
             const amt = Math.max(0, Math.round((Number(it.amount) || 0) * 100) / 100);
             const txSum = existingPayments
               .filter((p: any) => p.scaffoldingId === it.id)
@@ -538,13 +540,14 @@ export async function PATCH(
               throw new Error(`${it.label || `Scaffolding ${idx + 1}`}: Received Amount cannot exceed Scaffolding Amount.`);
             }
             return {
+              ...existingItem,
               id: it.id || `scf-${Date.now()}-${idx + 1}`,
-              scaffoldingNumber: it.scaffoldingNumber || idx + 1,
-              label: it.label || `Scaffolding ${idx + 1}`,
+              scaffoldingNumber: it.scaffoldingNumber || existingItem.scaffoldingNumber || idx + 1,
+              label: it.label || existingItem.label || `Scaffolding ${idx + 1}`,
               amount: amt,
               receivedAmount: rec,
               balanceAmount: Math.round((amt - rec) * 100) / 100,
-              createdAt: it.createdAt || nowIso,
+              createdAt: existingItem.createdAt || it.createdAt || nowIso,
               updatedAt: nowIso,
             };
           });
@@ -593,17 +596,17 @@ export async function PATCH(
         }
 
         proj.updatedAt = new Date().toISOString();
-        const paymentDelta = Math.round((paymentReceived - prevPaymentReceived) * 100) / 100;
+        const paymentDelta = Math.round((finalReceived - prevPaymentReceived) * 100) / 100;
         if (paymentDelta > 0) {
           if (!state.notifications) state.notifications = [];
           state.notifications.unshift({
             id: `notif-pay-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
             roleTarget: 'ADMIN',
-            title: balanceAmount === 0 ? 'Project Fully Paid' : 'Payment Received',
+            title: finalBalance === 0 ? 'Project Fully Paid' : 'Payment Received',
             message:
-              balanceAmount === 0
+              finalBalance === 0
                 ? `Final payment of ₹${paymentDelta.toLocaleString('en-IN')} received for Project ${proj.projectCode} – ${proj.customerName}. Balance is now ₹0.`
-                : `Payment of ₹${paymentDelta.toLocaleString('en-IN')} received for Project ${proj.projectCode} – ${proj.customerName}. Remaining balance: ₹${balanceAmount.toLocaleString('en-IN')}.`,
+                : `Payment of ₹${paymentDelta.toLocaleString('en-IN')} received for Project ${proj.projectCode} – ${proj.customerName}. Remaining balance: ₹${finalBalance.toLocaleString('en-IN')}.`,
             type: 'SUCCESS',
             entityType: 'PROJECT',
             entityId: proj.id,
@@ -625,7 +628,12 @@ export async function PATCH(
           entityTable: 'projects',
           entityId: proj.id,
           oldState: { status: oldStatus },
-          newState: { status: proj.status, totalAmount, paymentReceived, balanceAmount },
+          newState: {
+            status: proj.status,
+            totalAmount: finalTotal,
+            paymentReceived: finalReceived,
+            balanceAmount: finalBalance,
+          },
           createdAt: proj.updatedAt,
         });
 

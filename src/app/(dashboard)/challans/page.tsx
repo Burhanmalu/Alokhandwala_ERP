@@ -197,6 +197,23 @@ export default function ChallanDirectoryPage() {
 
   return (
     <div className="space-y-5">
+      {/* Load Error Banner */}
+      {loadError && (
+        <div className="p-3.5 rounded-lg border bg-rose-50 border-rose-300 text-rose-900 text-xs flex items-center justify-between gap-2 shadow-2xs">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-rose-700 shrink-0" />
+            <span className="font-semibold">{loadError}</span>
+          </div>
+          <button
+            type="button"
+            onClick={fetchChallans}
+            className="px-3 py-1 bg-rose-700 hover:bg-rose-800 text-white rounded text-[11px] font-bold transition cursor-pointer shrink-0"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+
       {/* Feedback Banner */}
       {banner && (
         <div

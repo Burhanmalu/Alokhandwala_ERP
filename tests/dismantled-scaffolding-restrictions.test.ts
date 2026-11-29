@@ -79,7 +79,7 @@ async function runTests() {
           scaffoldingLabel: 'Scaffolding 1',
           extensionType: 'DAYS',
           extensionValue: 5,
-          addedDays: 5,
+          effectiveDays: 5,
           previousRemovalDate: '2026-12-03',
           newRemovalDate: '2026-12-08',
           paymentStatus: 'PAID',
@@ -185,7 +185,7 @@ async function runTests() {
       ],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
-    };
+    } as unknown as Project;
 
     state.projects.push(project);
   });
@@ -197,11 +197,9 @@ async function runTests() {
       scaffoldingEntries: [
         {
           scaffoldingId: 'scaf-1',
-          dismantlingDate: '2026-11-25',
-          paymentReceived: 0,
-          damagePenalty: 0,
-          lossPenalty: 0,
-          notes: 'Dismantled Scaffolding 1',
+          actualDismantlingDate: '2026-11-25',
+          paymentAmount: 0,
+          reconciliationNotes: 'Dismantled Scaffolding 1',
         },
       ],
       actorId: 'usr-admin',
@@ -421,12 +419,14 @@ async function runTests() {
       state.customers = state.customers.filter((c) => c.id !== custId);
       state.bufferRequests = state.bufferRequests.filter((b) => b.projectId !== projId);
       state.rentalExtensions = state.rentalExtensions.filter((e) => e.projectId !== projId);
-      state.projectAudits = state.projectAudits.filter((a) => a.projectId !== projId);
+      state.auditLogs = state.auditLogs.filter((a) => a.entityId !== projId);
     });
   }
 }
 
-runTests().catch((err) => {
-  console.error('❌ Test failed:', err);
-  process.exit(1);
-});
+runTests()
+  .then(() => process.exit(0))
+  .catch((err) => {
+    console.error('❌ Test failed:', err);
+    process.exit(1);
+  });

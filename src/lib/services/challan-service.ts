@@ -337,7 +337,7 @@ export class ChallanService {
     }
 
     // Every issued item returned cleanly with zero losses
-    return requestedStatus === 'UNCLOSED' ? 'CLOSED' : 'CLOSED';
+    return 'CLOSED';
   }
 
   /**
@@ -856,13 +856,6 @@ export class ChallanService {
       const project = (data.projectId || challan.projectId)
         ? state.projects.find(p => p.id === (data.projectId || challan.projectId))
         : undefined;
-
-      this.validateProjectMaterialDates(
-        project,
-        data.outputEntries,
-        data.inputEntries || [],
-        data.lostEntries || []
-      );
 
       this.validateProjectMaterialDates(
         project,

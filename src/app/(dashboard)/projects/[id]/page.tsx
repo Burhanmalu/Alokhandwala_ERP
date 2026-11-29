@@ -478,15 +478,15 @@ export default function ProjectWorkspacePage({
       return;
     }
 
-    setExtendSubmitting(true);
-    setExtendError(null);
-
     const hasScaffoldingItems = (project?.scaffoldingItems || []).length > 0;
     const extChargePerUnit = Math.max(0, Number(extendChargePerScaffoldingInput) || 0);
     if (hasScaffoldingItems && extendSelectedScaffoldingIds.length === 0) {
       setExtendError('Please select at least one scaffolding unit to extend.');
       return;
     }
+
+    setExtendSubmitting(true);
+    setExtendError(null);
 
     try {
       const res = await fetch(`/api/projects/${project.id}/extend`, {

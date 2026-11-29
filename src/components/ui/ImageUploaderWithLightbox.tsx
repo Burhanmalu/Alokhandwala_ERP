@@ -46,6 +46,7 @@ export function ImageUploaderWithLightbox({
   const [zoomLevel, setZoomLevel] = useState<number>(1);
   const [isUploading, setIsUploading] = useState<boolean>(false);
   const [uploadProgressText, setUploadProgressText] = useState<string>('');
+  const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   
   // Custom URL input
@@ -65,6 +66,7 @@ export function ImageUploaderWithLightbox({
     if (valid.length === 0) return;
 
     setIsUploading(true);
+    setUploadError(null);
     setUploadProgressText(`Uploading ${valid.length} image${valid.length > 1 ? 's' : ''}...`);
 
     try {
@@ -85,8 +87,9 @@ export function ImageUploaderWithLightbox({
         }
       }
       onChange(updated);
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error uploading images:', err);
+      setUploadError(err?.message || 'Failed to upload one or more images. Please try again.');
     } finally {
       setIsUploading(false);
       setUploadProgressText('');
@@ -112,6 +115,7 @@ export function ImageUploaderWithLightbox({
     if (!file.type.startsWith('image/')) return;
 
     setIsUploading(true);
+    setUploadError(null);
     setUploadProgressText(`Replacing photo #${targetIdx + 1}...`);
     try {
       const newUrl = await processAndUploadImage(file);
@@ -120,8 +124,9 @@ export function ImageUploaderWithLightbox({
         updated[targetIdx] = newUrl;
         onChange(updated);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error('Error replacing image:', err);
+      setUploadError(err?.message || 'Failed to replace image. Please try again.');
     } finally {
       setIsUploading(false);
       setUploadProgressText('');
@@ -358,6 +363,19 @@ export function ImageUploaderWithLightbox({
         </div>
       )}
 
+      {uploadError && (
+        <div className="p-2.5 bg-rose-50 border border-rose-300 rounded-md flex items-center justify-between gap-2 text-xs text-rose-800 font-medium">
+          <span>{uploadError}</span>
+          <button
+            type="button"
+            onClick={() => setUploadError(null)}
+            className="text-rose-700 hover:text-rose-900 font-bold cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
       {/* Upload Drop Zone & Thumbnails Grid */}
       {images.length === 0 ? (
         /* Empty State: Unified Clean Drag & Drop Upload Zone */
@@ -365,11 +383,15 @@ export function ImageUploaderWithLightbox({
           onDragOver={handleDragOver}
           onDragLeave={handleDragLeave}
           onDrop={handleDrop}
-          onClick={() => galleryInputRef.current?.click()}
-          className={`border-2 border-dashed rounded-xl p-8 sm:p-10 flex flex-col items-center justify-center text-center transition cursor-pointer select-none ${
-            isDragging
-              ? 'border-[#8c5e39] bg-[#faf6ee]'
-              : 'border-[#ebdcc9] bg-[#fbf9f5] hover:border-[#8c5e39] hover:bg-[#faf6ee]/70'
+          onClick={() => {
+            if (!disabled && !isUploading) galleryInputRef.current?.click();
+          }}
+          className={`border-2 border-dashed rounded-xl p-8 sm:p-10 flex flex-col items-center justify-center text-center transition select-none ${
+            disabled || isUploading
+              ? 'border-[#ebdcc9] bg-[#fbf9f5] opacity-60 cursor-not-allowed'
+              : isDragging
+                ? 'border-[#8c5e39] bg-[#faf6ee] cursor-pointer'
+                : 'border-[#ebdcc9] bg-[#fbf9f5] hover:border-[#8c5e39] hover:bg-[#faf6ee]/70 cursor-pointer'
           }`}
         >
           <div className="w-12 h-12 rounded-full bg-[#f2eadf] border border-[#d8c8b4] flex items-center justify-center text-[#8c5e39] mb-3 transition">
@@ -450,7 +472,7 @@ export function ImageUploaderWithLightbox({
               </div>
 
               {/* Top Action Buttons (Replace & Remove) */}
-              <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition z-10">
+              <div className="absolute top-1.5 right-1.5 flex items-center gap-1 opacity-100 sm:opacity-0 sm:group-hover:opacity-100 transition z-10">
                 <button
                   type="button"
                   onClick={(e) => {
@@ -483,11 +505,15 @@ export function ImageUploaderWithLightbox({
               onDragOver={handleDragOver}
               onDragLeave={handleDragLeave}
               onDrop={handleDrop}
-              onClick={() => galleryInputRef.current?.click()}
-              className={`aspect-video rounded-lg border-2 border-dashed p-3 flex flex-col items-center justify-center text-center transition cursor-pointer select-none ${
-                isDragging
-                  ? 'border-[#8c5e39] bg-[#faf6ee]'
-                  : 'border-[#d8c8b4] hover:border-[#8c5e39] bg-[#faf6ee]/50 hover:bg-[#faf6ee]'
+              onClick={() => {
+                if (!disabled && !isUploading) galleryInputRef.current?.click();
+              }}
+              className={`aspect-video rounded-lg border-2 border-dashed p-3 flex flex-col items-center justify-center text-center transition select-none ${
+                disabled || isUploading
+                  ? 'border-[#d8c8b4] bg-[#faf6ee]/40 opacity-60 cursor-not-allowed'
+                  : isDragging
+                    ? 'border-[#8c5e39] bg-[#faf6ee] cursor-pointer'
+                    : 'border-[#d8c8b4] hover:border-[#8c5e39] bg-[#faf6ee]/50 hover:bg-[#faf6ee] cursor-pointer'
               }`}
             >
               <UploadCloud

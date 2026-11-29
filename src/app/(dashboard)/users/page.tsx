@@ -41,6 +41,7 @@ export default function UserManagementPage() {
   const [phone, setPhone] = useState('');
   const [role, setRole] = useState<UserRole>('SUPERVISOR');
   const [password, setPassword] = useState('');
+  const [addingUser, setAddingUser] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [visiblePasswords, setVisiblePasswords] = useState<Record<string, boolean>>({});
 
@@ -96,10 +97,12 @@ export default function UserManagementPage() {
 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (addingUser) return;
     if (!fullName.trim() || !email.trim()) {
       alert('Full Name and Email are required.');
       return;
     }
+    setAddingUser(true);
     try {
       const res = await fetch('/api/users', {
         method: 'POST',
@@ -129,6 +132,8 @@ export default function UserManagementPage() {
     } catch (err) {
       console.error('Failed to add user:', err);
       alert('Failed to connect to server to create user.');
+    } finally {
+      setAddingUser(false);
     }
   };
 
@@ -441,9 +446,10 @@ export default function UserManagementPage() {
                 </button>
                 <button
                   type="submit"
-                  className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 transition min-h-[42px]"
+                  disabled={addingUser}
+                  className="w-full sm:w-auto px-5 py-2.5 bg-emerald-600 text-white rounded-lg font-bold hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed transition min-h-[42px]"
                 >
-                  Save User
+                  {addingUser ? 'Saving...' : 'Save User'}
                 </button>
               </div>
             </form>
