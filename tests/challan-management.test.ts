@@ -208,7 +208,38 @@ export async function runChallanManagementTests() {
   }
   console.log('  ✓ PASS: 5. Incremental returns, lost/missing separation, closure & stock conservation verified');
 
-  // 6. Clean up via deleteChallan
+  // 6. Return entry images persist into challan.images without duplicates
+  const imgChl = await ChallanService.createChallan({
+    customerId: testCustomerId,
+    siteId: testSiteId,
+    size: '10x10x10',
+    outputEntries: [{ date: '2026-11-28', materialId: matBId, quantity: 5 }],
+    actorId: 'usr-admin-01',
+    actorName: 'Burhan Malu (Admin)',
+  });
+  const withReturnImg = await ChallanService.addReturnEntries(
+    imgChl.id,
+    [{ date: '2026-11-29', materialId: matBId, quantity: 1, remarks: 'Return photo test' }],
+    'usr-admin-01',
+    'Burhan Malu (Admin)',
+    [{ id: 'ret-img-1', url: '/uploads/ret-photo-1.jpg', fileName: 'ret-photo-1.jpg', source: 'GALLERY' }]
+  );
+  assert.strictEqual(withReturnImg.images?.length, 1, 'Return entry image saved to challan.images');
+  const withReturnImg2 = await ChallanService.addReturnEntries(
+    imgChl.id,
+    [{ date: '2026-11-29', materialId: matBId, quantity: 1 }],
+    'usr-admin-01',
+    'Burhan Malu (Admin)',
+    [
+      { id: 'ret-img-1', url: '/uploads/ret-photo-1.jpg', fileName: 'ret-photo-1.jpg', source: 'GALLERY' },
+      { id: 'ret-img-2', url: '/uploads/ret-photo-2.jpg', fileName: 'ret-photo-2.jpg', source: 'CAMERA' },
+    ]
+  );
+  assert.strictEqual(withReturnImg2.images?.length, 2, 'Second return image added without duplicating first');
+  await ChallanService.deleteChallan(imgChl.id, 'usr-admin-01', 'Burhan Malu (Admin)');
+  console.log('  ✓ PASS: 6. Return entry images persist to challan.images without duplicates');
+
+  // 7. Clean up via deleteChallan
   const del = await ChallanService.deleteChallan(created.id, 'usr-admin-01', 'Burhan Malu (Admin)');
   assert.strictEqual(del.challanNumber, created.challanNumber);
   assert.strictEqual(dbStore.getChallans().find(c => c.id === created.id), undefined);
@@ -216,6 +247,40 @@ export async function runChallanManagementTests() {
   assert.strictEqual(restoredA.usableWarehouseQty, initUsableA);
   assert.strictEqual(restoredA.missingQty, initMissingA);
   console.log('  ✓ PASS: 6. Delete challan removes record and restores inventory cleanly');
+
+  // 7. Installation Date validation on Challan material entries
+  const mockProj = { projectCode: 'AW-TEST-DATE', installationDate: '2026-11-20' };
+  let dateErr: any = null;
+  try {
+    ChallanService.validateProjectMaterialDates(mockProj, [{ date: '2026-11-19' }]);
+  } catch (e) {
+    dateErr = e;
+  }
+  assert(dateErr, 'Material date before project installationDate must be rejected');
+  ChallanService.validateProjectMaterialDates(mockProj, [{ date: '2026-11-20' }, { date: '2026-11-22' }]);
+  console.log('  ✓ PASS: 7. Challan material date validation enforces project installationDate');
+
+  // 8. Project-Site relationship enforcement on ChallanService.createChallan
+  let siteMismatchErr: any = null;
+  const stForProj = dbStore.getState();
+  const anyActiveProj = stForProj.projects.find(p => p.status === 'ACTIVE_RENTAL' || p.status === 'CONFIRMED_PROJECT' || p.status === 'INSTALLED');
+  if (anyActiveProj && anyActiveProj.siteId) {
+    try {
+      await ChallanService.createChallan({
+        customerId: anyActiveProj.customerId,
+        siteId: 'wrong-site-id-999',
+        projectId: anyActiveProj.id,
+        size: '10x10x10',
+        outputEntries: [{ date: anyActiveProj.installationDate || '2026-11-20', materialId: matAId, quantity: 1 }],
+        actorId: 'usr-admin-01',
+        actorName: 'Admin',
+      });
+    } catch (e) {
+      siteMismatchErr = e;
+    }
+    assert(siteMismatchErr, 'Mismatched project/site combination must be rejected by backend');
+  }
+  console.log('  ✓ PASS: 8. Project-Site relationship validation verified');
 
   console.log('---------------------------------------------------------------');
   console.log('Challan Management Module: All Tests Passed 100%');

@@ -147,6 +147,27 @@ export const installationSubmissionSchema = z.object({
   ).min(1, 'Material installation records are required'),
 });
 
+export const scaffoldingPaymentEntrySchema = z.object({
+  clientRequestId: z.string().optional(),
+  paymentDate: z.string().min(1, 'Payment date is required'),
+  amount: z.coerce.number().positive('Payment amount must be greater than zero'),
+  paymentMode: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']).default('CASH'),
+  transactionReference: z.string().trim().max(120).optional(),
+  remarks: z.string().trim().max(500).optional(),
+});
+
+export const sharedRentalAllocationSchema = z.object({
+  enabled: z.boolean().default(true),
+  paymentStatus: z.enum(['PAID', 'UNPAID']).default('PAID'),
+  newChargeAmount: z.coerce.number().min(0).default(0),
+  newAmountReceived: z.coerce.number().min(0).default(0),
+  paymentDate: z.string().optional(),
+  paymentMode: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER']).default('CASH'),
+  transactionReference: z.string().trim().max(120).optional(),
+  remarks: z.string().trim().max(500).optional(),
+  clientRequestId: z.string().optional(),
+});
+
 export const bufferRequestSchema = z.object({
   projectId: z.string().min(1, 'Project ID is required'),
   requestedBufferDays: z.coerce.number().int().min(1, 'Buffer days must be at least 1').max(3650).optional(),
@@ -157,6 +178,33 @@ export const bufferRequestSchema = z.object({
   balanceAmount: z.coerce.number().optional(),
   reason: z.string().trim().min(2).default('Configured rental buffer period activated'),
   additionalCharges: z.coerce.number().min(0).default(0),
+  startDate: z.string().optional(),
+  selectedScaffoldingIds: z.array(z.string()).optional(),
+  chargePerScaffolding: z.coerce.number().min(0).optional(),
+  scaffoldingCharges: z
+    .array(
+      z.object({
+        scaffoldingId: z.string().min(1),
+        scaffoldingLabel: z.string().min(1),
+        charge: z.coerce.number().min(0),
+      })
+    )
+    .optional(),
+  scaffoldingConfigs: z
+    .array(
+      z.object({
+        scaffoldingId: z.string().min(1),
+        scaffoldingLabel: z.string().optional(),
+        paymentStatus: z.enum(['PAID', 'UNPAID']).default('UNPAID'),
+        bufferDays: z.coerce.number().int().min(1).max(3650).optional(),
+        bufferEndDate: z.string().optional(),
+        chargeAmount: z.coerce.number().min(0).default(0),
+        reason: z.string().trim().max(500).optional(),
+        payments: z.array(scaffoldingPaymentEntrySchema).optional().default([]),
+      })
+    )
+    .optional(),
+  sharedAllocation: sharedRentalAllocationSchema.optional(),
 });
 
 export const extensionRequestSchema = z
@@ -173,11 +221,40 @@ export const extensionRequestSchema = z
     projectPaymentReceived: z.coerce.number().min(0, 'Total Payment Received cannot be negative').optional(),
     projectBalanceAmount: z.coerce.number().min(0, 'Balance Amount cannot be negative').optional(),
     additionalCharges: z.coerce.number().min(0).default(0),
+    startDate: z.string().optional(),
+    selectedScaffoldingIds: z.array(z.string()).optional(),
+    chargePerScaffolding: z.coerce.number().min(0).optional(),
+    scaffoldingCharges: z
+      .array(
+        z.object({
+          scaffoldingId: z.string().min(1),
+          scaffoldingLabel: z.string().min(1),
+          charge: z.coerce.number().min(0),
+        })
+      )
+      .optional(),
+    scaffoldingConfigs: z
+      .array(
+        z.object({
+          scaffoldingId: z.string().min(1),
+          scaffoldingLabel: z.string().optional(),
+          paymentStatus: z.enum(['PAID', 'UNPAID']).default('PAID'),
+          extensionType: z.enum(['DAYS', 'MONTHS']).default('DAYS'),
+          extensionValue: z.coerce.number().int().min(1).max(3650).optional(),
+          endDate: z.string().optional(),
+          chargeAmount: z.coerce.number().min(0).default(0),
+          reason: z.string().trim().max(500).optional(),
+          payments: z.array(scaffoldingPaymentEntrySchema).optional().default([]),
+        })
+      )
+      .optional(),
+    sharedAllocation: sharedRentalAllocationSchema.optional(),
   })
   .refine(
     (val) =>
       (val.extensionValue !== undefined && val.extensionValue >= 1) ||
-      (val.durationMonths !== undefined && val.durationMonths >= 1),
+      (val.durationMonths !== undefined && val.durationMonths >= 1) ||
+      (Array.isArray(val.scaffoldingConfigs) && val.scaffoldingConfigs.length > 0),
     { message: 'Extension duration must be a positive number' }
   )
   .refine(
@@ -233,6 +310,29 @@ export const removalDismantlingSchema = z
     { message: 'Balance Amount must equal Total Agreed Price − Total Payment Received' }
   );
 
+export const scaffoldingDismantleEntrySchema = z.object({
+  scaffoldingId: z.string().min(1, 'Scaffolding ID is required'),
+  actualDismantlingDate: z.string().min(1, 'Actual dismantling date is required'),
+  supervisorId: z.string().optional(),
+  supervisorName: z.string().optional(),
+  reconciliationNotes: z.string().optional(),
+  paymentAmount: z.coerce.number().min(0, 'Payment amount cannot be negative').optional().default(0),
+  paymentDate: z.string().optional(),
+  paymentMode: z.enum(['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE']).optional().default('CASH'),
+  transactionReference: z.string().optional(),
+  paymentRemarks: z.string().optional(),
+});
+
+export const scaffoldingDismantleSchema = z.object({
+  projectId: z.string().min(1, 'Project ID is required'),
+  mode: z.literal('SCAFFOLDING_WISE').optional().default('SCAFFOLDING_WISE'),
+  scaffoldingEntries: z
+    .array(scaffoldingDismantleEntrySchema)
+    .min(1, 'Select at least one scaffolding unit to dismantle'),
+  actorId: z.string().optional(),
+  actorName: z.string().optional(),
+});
+
 export const invoiceGenerationSchema = z.object({
   customerId: z.string().min(1, 'Customer is required'),
   projectId: z.string().optional(),
@@ -260,6 +360,15 @@ export const paymentRecordSchema = z.object({
   transactionReference: z.string().min(1, 'Transaction reference/UTR number is required'),
   bankName: z.string().optional(),
   remarks: z.string().optional(),
+});
+
+export const scaffoldingFinancialItemSchema = z.object({
+  id: z.string().min(1),
+  scaffoldingNumber: z.coerce.number().int().min(1),
+  label: z.string().min(1),
+  amount: z.coerce.number().min(0, 'Scaffolding amount cannot be negative'),
+  receivedAmount: z.coerce.number().min(0, 'Scaffolding received amount cannot be negative').default(0),
+  balanceAmount: z.coerce.number().min(0).optional(),
 });
 
 export const addProjectSchema = z.object({
@@ -308,6 +417,9 @@ export const addProjectSchema = z.object({
   totalAmount: z.coerce.number().min(0, 'Total amount cannot be negative').default(0),
   paymentReceived: z.coerce.number().min(0, 'Payment received cannot be negative').default(0),
   balanceAmount: z.coerce.number().min(0).optional(),
+  scaffoldingCount: z.coerce.number().int().min(0).optional(),
+  scaffoldingItems: z.array(scaffoldingFinancialItemSchema).optional(),
+  vehicleCharges: z.coerce.number().min(0, 'Vehicle charges cannot be negative').default(0),
   remark: z.string().optional(),
   followUpDate: z.string().optional(),
   followUpNotes: z.string().optional(),
@@ -378,8 +490,17 @@ export const challanUpsertSchema = z.object({
   clientRequestId: z.string().optional(),
 });
 
+export const challanImageSchema = z.object({
+  id: z.string().min(1),
+  url: z.string().min(1),
+  fileName: z.string().optional(),
+  source: z.enum(['CAMERA', 'GALLERY']).optional(),
+  uploadedAt: z.string().optional(),
+});
+
 export const challanAddReturnSchema = z.object({
   entries: z.array(challanMaterialEntrySchema).min(1, 'At least one return entry is required'),
+  images: z.array(challanImageSchema).optional().default([]),
 });
 
 export const challanRecordLossSchema = z.object({

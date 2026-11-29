@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { RentalService } from '@/lib/services/rental-service';
 import { bufferRequestSchema } from '@/lib/validations';
+import { classifyDbError } from '@/lib/db/postgres';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,6 +9,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = Date.now();
   try {
     const { id } = await params;
     const body = await req.json();
@@ -27,12 +29,26 @@ export async function POST(
       balanceAmount: validated.balanceAmount,
       reason: validated.reason,
       additionalCharges: validated.additionalCharges,
+      startDate: validated.startDate,
+      selectedScaffoldingIds: validated.selectedScaffoldingIds,
+      chargePerScaffolding: validated.chargePerScaffolding,
+      scaffoldingCharges: validated.scaffoldingCharges,
+      scaffoldingConfigs: validated.scaffoldingConfigs,
+      sharedAllocation: validated.sharedAllocation,
       actorId: body.actorId || 'system',
       actorName: body.actorName || 'Authorized User',
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+    const classified = classifyDbError(error);
+    console.error(
+      `[API /api/projects/[id]/buffer] POST error (${Date.now() - startedAt}ms) [${classified.code}]:`,
+      classified.message
+    );
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message },
+      { status: classified.status }
+    );
   }
 }

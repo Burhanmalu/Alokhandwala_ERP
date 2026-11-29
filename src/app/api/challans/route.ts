@@ -33,6 +33,7 @@ export async function GET(req: NextRequest) {
       challans = challans.filter(
         c =>
           c.challanNumber.toLowerCase().includes(search) ||
+          (c.projectCode && c.projectCode.toLowerCase().includes(search)) ||
           c.customerName.toLowerCase().includes(search) ||
           c.siteName.toLowerCase().includes(search) ||
           (c.size && c.size.toLowerCase().includes(search))

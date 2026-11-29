@@ -27,43 +27,20 @@ import {
   ScrollText
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/auth-context';
+import { useNotifications } from '@/components/layout/NotificationContext';
 
 export function Sidebar({ onClose }: { onClose?: () => void } = {}) {
   const pathname = usePathname();
   const { currentUser, logout } = useAuth();
+  const { unreadCount: unreadNotifications } = useNotifications();
   const isInventoryRoute = pathname.startsWith('/inventory');
   const isAccountsRoute = pathname.startsWith('/accounts');
   const isHRRoute = pathname.startsWith('/hr');
   const [inventoryExpanded, setInventoryExpanded] = useState<boolean>(() => isInventoryRoute);
-  const [unreadNotifications, setUnreadNotifications] = useState(0);
 
   useEffect(() => {
     if (isInventoryRoute) setInventoryExpanded(true);
   }, [pathname, isInventoryRoute]);
-
-  useEffect(() => {
-    const loadUnread = () => {
-      fetch('/api/notifications')
-        .then((r) => r.json())
-        .then((json) => {
-          if (json.success) {
-            setUnreadNotifications(
-              typeof json.unreadCount === 'number'
-                ? json.unreadCount
-                : (json.data || []).filter((n: any) => !n.isRead).length
-            );
-          }
-        })
-        .catch(() => {});
-    };
-    loadUnread();
-    const timer = setInterval(loadUnread, 60_000);
-    window.addEventListener('notifications-updated', loadUnread);
-    return () => {
-      clearInterval(timer);
-      window.removeEventListener('notifications-updated', loadUnread);
-    };
-  }, []);
 
   const isExact = (path: string) => pathname === path;
 

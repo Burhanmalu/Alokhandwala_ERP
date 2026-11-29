@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET() {
   try {
-    await dbStore.ensureSynced();
+    await dbStore.ensureSynced(false, ['companySettings']);
     const settings = dbStore.getCompanySettings();
     return NextResponse.json({ success: true, data: settings });
   } catch (error: any) {

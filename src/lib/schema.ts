@@ -296,6 +296,11 @@ export interface Project {
   bufferActivatedAt?: string;
   actualDismantlingDate?: string;
   closureDate?: string;
+  previousActiveStatus?: ProjectStatus;
+  reopenedAt?: string;
+  reopenedBy?: string;
+  reopenedByName?: string;
+  reopenReason?: string;
   cancellationReason?: string;
   cancelledAt?: string;
   cancelledBy?: string;
@@ -370,6 +375,13 @@ export interface Project {
   totalAmount?: number;
   paymentReceived?: number;
   balanceAmount?: number;
+  scaffoldingCount?: number;
+  scaffoldingItems?: ScaffoldingFinancialItem[];
+  vehicleCharges?: number;
+  bufferChargesTotal?: number;
+  extensionChargesTotal?: number;
+  otherAdditionalCharges?: number;
+  scaffoldingPayments?: ScaffoldingPaymentTransaction[];
   dismantleStatus?: 'PENDING' | 'IN_PROGRESS' | 'COMPLETED';
   outstandingPaymentNote?: string;
   expectedPaymentDate?: string;
@@ -406,6 +418,8 @@ export interface Project {
     configurationType: ScaffoldingConfigurationType;
   };
   rentalHistory?: RentalHistoryEntry[];
+  bufferHistory?: ScaffoldingBufferRecord[];
+  rentalExtensionHistory?: ScaffoldingRentalExtensionRecord[];
   createdAt: string;
   updatedAt: string;
 }
@@ -422,6 +436,16 @@ export interface RentalHistoryEntry {
   addedUnit: 'DAYS' | 'MONTHS';
   paymentStatus?: 'PAID' | 'UNPAID';
   extensionAmount?: number;
+  selectedScaffoldingIds?: string[];
+  selectedScaffoldingLabels?: string[];
+  scaffoldingCharges?: {
+    scaffoldingId: string;
+    scaffoldingLabel: string;
+    charge: number;
+  }[];
+  startDate?: string;
+  endDate?: string;
+  chargePerScaffolding?: number;
   totalAgreedPrice?: number;
   paymentReceived?: number;
   balanceAmount?: number;
@@ -429,6 +453,113 @@ export interface RentalHistoryEntry {
   changedAt: string;
   changedById: string;
   changedByName: string;
+}
+
+export interface ScaffoldingFinancialItem {
+  id: string;
+  scaffoldingNumber: number;
+  label: string;
+  amount: number;
+  receivedAmount: number;
+  balanceAmount: number;
+  originalRemovalDate?: string;
+  currentRemovalDate?: string;
+  bufferDays?: number;
+  bufferCharges?: number;
+  bufferPaidAmount?: number;
+  bufferBalanceAmount?: number;
+  extraRentalDays?: number;
+  extraRentalMonths?: number;
+  extraRentalCharges?: number;
+  rentalPaidAmount?: number;
+  rentalBalanceAmount?: number;
+  dismantleStatus?: 'ACTIVE' | 'DISMANTLED';
+  dismantledAt?: string;
+  dismantleSupervisorId?: string;
+  dismantleSupervisorName?: string;
+  dismantleNotes?: string;
+  dismantleRecordedAt?: string;
+  dismantleRecordedById?: string;
+  dismantleRecordedByName?: string;
+  dismantleSettlementStatus?: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID';
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export type ScaffoldingPaymentMode = 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER';
+export type ScaffoldingPaymentCategory = 'SCAFFOLDING' | 'BUFFER_PERIOD' | 'EXTEND_RENTAL';
+
+export interface ScaffoldingBufferRecord {
+  id: string;
+  projectId: string;
+  scaffoldingId: string;
+  scaffoldingNumber: number;
+  scaffoldingLabel: string;
+  previousRemovalDate: string;
+  bufferDays: number;
+  newRemovalDate: string;
+  paymentStatus: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID';
+  previousChargeAmount?: number;
+  previousPaidAmount?: number;
+  previousOutstanding?: number;
+  chargeAmount: number;
+  paidAmount: number;
+  balanceAmount: number;
+  reason?: string;
+  createdAt: string;
+  createdById: string;
+  createdByName: string;
+}
+
+export interface ScaffoldingRentalExtensionRecord {
+  id: string;
+  projectId: string;
+  scaffoldingId: string;
+  scaffoldingNumber: number;
+  scaffoldingLabel: string;
+  previousRemovalDate: string;
+  extensionType: 'DAYS' | 'MONTHS';
+  extensionValue: number;
+  effectiveDays: number;
+  newRemovalDate: string;
+  paymentStatus: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID';
+  previousChargeAmount?: number;
+  previousPaidAmount?: number;
+  previousOutstanding?: number;
+  chargeAmount: number;
+  paidAmount: number;
+  balanceAmount: number;
+  reason?: string;
+  createdAt: string;
+  createdById: string;
+  createdByName: string;
+}
+
+export interface ScaffoldingPaymentTransaction {
+  id: string;
+  projectId: string;
+  scaffoldingId: string;
+  scaffoldingNumber: number;
+  scaffoldingLabel: string;
+  chargeCategory?: ScaffoldingPaymentCategory;
+  parentPaymentId?: string;
+  bufferRecordId?: string;
+  extensionRecordId?: string;
+  isCommonPayment?: boolean;
+  commonPaymentTotal?: number;
+  paymentDate: string;
+  amount: number;
+  paymentMode: ScaffoldingPaymentMode;
+  transactionReference?: string;
+  remarks?: string;
+  clientRequestId?: string;
+  isReversed?: boolean;
+  reversedAt?: string;
+  reversedBy?: string;
+  reversalReason?: string;
+  recordedById: string;
+  recordedByName: string;
+  createdAt: string;
 }
 
 export type ScaffoldingConfigurationType = 
@@ -628,6 +759,16 @@ export interface RentalExtension {
   monthlyRentalRate: number;
   additionalCharges: number;
   extensionAmount?: number;
+  selectedScaffoldingIds?: string[];
+  selectedScaffoldingLabels?: string[];
+  scaffoldingCharges?: {
+    scaffoldingId: string;
+    scaffoldingLabel: string;
+    charge: number;
+  }[];
+  startDate?: string;
+  endDate?: string;
+  chargePerScaffolding?: number;
   paymentReceived?: number;
   balanceAmount?: number;
   approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';

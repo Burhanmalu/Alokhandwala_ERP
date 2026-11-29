@@ -1,7 +1,7 @@
 // ALOKHANDWALA - Challan Management Service (Material Issue, Return, Loss Reconciliation & Inventory Integration)
 
 import { dbStore } from '../db/store';
-import { isEligibleActiveProjectStatus } from '../formatters';
+import { isEligibleActiveProjectStatus, toDateOnlyString } from '../formatters';
 import { hasPermission, PermissionKey } from '../auth';
 import {
   Challan,
@@ -47,6 +47,51 @@ export class ChallanService {
     if (user && !hasPermission(user.role, permission)) {
       throw new Error(`Permission denied: role ${user.role} cannot perform ${permission}.`);
     }
+  }
+
+  /**
+   * Validate that all material entry dates are on or after the linked project's Installation Date.
+   */
+  public static validateProjectMaterialDates(
+    project: {
+      projectCode?: string;
+      actualInstallationDate?: string;
+      installationDate?: string;
+      plannedInstallationDate?: string;
+    } | undefined,
+    outputEntries: Array<{ date: string }>,
+    inputEntries: Array<{ date: string }> = [],
+    lostEntries: Array<{ date: string }> = []
+  ): void {
+    if (!project) return;
+    const installDateStr = toDateOnlyString(
+      project.actualInstallationDate ||
+        project.installationDate ||
+        project.plannedInstallationDate
+    );
+    if (!installDateStr) {
+      throw new Error(
+        `Project ${project.projectCode || ''} does not have a valid Installation Date. Cannot save challan material entries.`
+      );
+    }
+
+    const checkEntries = (entries: Array<{ date: string }>, label: string) => {
+      for (const entry of entries) {
+        const entryDate = toDateOnlyString(entry.date);
+        if (!entryDate) {
+          throw new Error(`${label} entry must have a valid date.`);
+        }
+        if (entryDate < installDateStr) {
+          throw new Error(
+            `${label} date (${entryDate}) cannot be earlier than the project Installation Date (${installDateStr}).`
+          );
+        }
+      }
+    };
+
+    checkEntries(outputEntries, 'Output Material');
+    checkEntries(inputEntries, 'Returned Material');
+    checkEntries(lostEntries, 'Lost Material');
   }
 
   /**
@@ -562,9 +607,22 @@ export class ChallanService {
         if (!linkedProject) {
           throw new Error('Selected project not found.');
         }
+        if (linkedProject.status === 'CLOSED' || linkedProject.dismantleStatus === 'COMPLETED') {
+          throw new Error('Cannot create challan for a closed project.');
+        }
         if (!isEligibleActiveProjectStatus(linkedProject.status)) {
           throw new Error(
-            `Cannot create challan for project ${linkedProject.projectCode} in status "${linkedProject.status}". Projects with status Not Installed, Pending Approval, or Quotation Accepted are not eligible for Delivery Challans.`
+            `Cannot create challan for project ${linkedProject.projectCode} in status "${linkedProject.status}".`
+          );
+        }
+        if (linkedProject.customerId !== data.customerId) {
+          throw new Error(
+            `Selected customer does not match project ${linkedProject.projectCode}'s customer.`
+          );
+        }
+        if (linkedProject.siteId && data.siteId && linkedProject.siteId !== data.siteId) {
+          throw new Error(
+            `Selected site does not belong to project ${linkedProject.projectCode}.`
           );
         }
       }
@@ -580,6 +638,13 @@ export class ChallanService {
       const project = data.projectId
         ? state.projects.find(p => p.id === data.projectId)
         : undefined;
+
+      this.validateProjectMaterialDates(
+        project,
+        data.outputEntries,
+        data.inputEntries || [],
+        data.lostEntries || []
+      );
 
       if ((data.lostEntries || []).length > 0) {
         this.assertRolePermission(state.users, data.actorId, 'CHALLAN_RECORD_LOSS');
@@ -750,14 +815,33 @@ export class ChallanService {
       const customer = state.customers.find(c => c.id === data.customerId);
       if (!customer) throw new Error('Selected customer not found.');
 
-      if (data.projectId) {
-        const linkedProject = state.projects.find(p => p.id === data.projectId);
+      if (data.projectId || challan.projectId) {
+        const targetProjId = data.projectId || challan.projectId;
+        const linkedProject = state.projects.find(p => p.id === targetProjId);
         if (!linkedProject) {
-          throw new Error('Selected project not found.');
+          throw new Error('Associated project not found in database. Cannot safely edit this Challan.');
+        }
+        if (linkedProject.status === 'CLOSED' || linkedProject.dismantleStatus === 'COMPLETED') {
+          const err: any = new Error(
+            'This Challan belongs to a project that has already been closed. Reopen the associated project using Undo / Reopen Project before editing.'
+          );
+          err.code = 'PROJECT_CLOSED';
+          err.projectId = linkedProject.id;
+          throw err;
         }
         if (!isEligibleActiveProjectStatus(linkedProject.status)) {
           throw new Error(
-            `Cannot create challan for project ${linkedProject.projectCode} in status "${linkedProject.status}". Projects with status Not Installed, Pending Approval, or Quotation Accepted are not eligible for Delivery Challans.`
+            `Cannot edit challan for project ${linkedProject.projectCode} in status "${linkedProject.status}".`
+          );
+        }
+        if (linkedProject.customerId !== data.customerId) {
+          throw new Error(
+            `Selected customer does not match project ${linkedProject.projectCode}'s customer.`
+          );
+        }
+        if (linkedProject.siteId && data.siteId && linkedProject.siteId !== data.siteId) {
+          throw new Error(
+            `Selected site does not belong to project ${linkedProject.projectCode}.`
           );
         }
       }
@@ -769,9 +853,23 @@ export class ChallanService {
       const resolvedSiteName = site?.siteName || data.siteName?.trim() || challan.siteName;
       const resolvedSiteId = site?.id || '';
       const resolvedSiteAddress = site?.siteAddress || customer.billingAddress;
-      const project = data.projectId
-        ? state.projects.find(p => p.id === data.projectId)
+      const project = (data.projectId || challan.projectId)
+        ? state.projects.find(p => p.id === (data.projectId || challan.projectId))
         : undefined;
+
+      this.validateProjectMaterialDates(
+        project,
+        data.outputEntries,
+        data.inputEntries || [],
+        data.lostEntries || []
+      );
+
+      this.validateProjectMaterialDates(
+        project,
+        data.outputEntries,
+        data.inputEntries || [],
+        data.lostEntries || []
+      );
 
       const oldLostSignature = JSON.stringify(challan.lostEntries || []);
       const newLostInput = data.lostEntries || [];
@@ -897,7 +995,8 @@ export class ChallanService {
     challanId: string,
     entries: Array<{ date: string; materialId: string; quantity: number; remarks?: string }>,
     actorId: string,
-    actorName: string
+    actorName: string,
+    images?: ChallanImage[]
   ): Promise<Challan> {
     return await dbStore.transaction(async (state) => {
       if (!state.challans) state.challans = [];
@@ -947,6 +1046,23 @@ export class ChallanService {
       challan.reconciliation = computed.reconciliation;
       challan.status = resolvedStatus;
       challan.updatedAt = now;
+
+      if (Array.isArray(images) && images.length > 0) {
+        const existingImgs = Array.isArray(challan.images) ? [...challan.images] : [];
+        const seenIds = new Set(existingImgs.map((img) => img.id));
+        const seenUrls = new Set(existingImgs.map((img) => img.url));
+        for (const img of images) {
+          if (!img?.url || img.url.startsWith('blob:')) continue;
+          if (seenIds.has(img.id) || seenUrls.has(img.url)) continue;
+          existingImgs.push({
+            ...img,
+            uploadedAt: img.uploadedAt || now,
+          });
+          seenIds.add(img.id);
+          seenUrls.add(img.url);
+        }
+        challan.images = existingImgs;
+      }
 
       if (resolvedStatus === 'CLOSED') {
         challan.closedBy = actorId;

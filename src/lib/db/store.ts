@@ -98,6 +98,43 @@ export interface DatabaseState {
 }
 
 const DATA_DIR = path.join(process.cwd(), '.data');
+const SLICE_PREFIX = 'slice:';
+const TX_LOCK_KEY = 'tx_lock';
+
+const STATE_KEYS: readonly (keyof DatabaseState)[] = [
+  'companySettings',
+  'users',
+  'warehouses',
+  'categories',
+  'materials',
+  'customers',
+  'sites',
+  'projects',
+  'invoices',
+  'payments',
+  'transactions',
+  'bufferRequests',
+  'rentalExtensions',
+  'shiftingRequests',
+  'removalRequests',
+  'notifications',
+  'installationReminders',
+  'rentalExpiryReminders',
+  'auditLogs',
+  'activityEvents',
+  'quotations',
+  'chartOfAccounts',
+  'accountingPeriods',
+  'costCenters',
+  'departments',
+  'journalEntries',
+  'vendorBills',
+  'employees',
+  'attendanceRecords',
+  'leaveRequests',
+  'paySlips',
+  'challans',
+] as const;
 
 function getDataFilePath(): string {
   const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.IS_TEST);
@@ -108,98 +145,92 @@ class ERPDataStore {
   private state: DatabaseState;
   private lockPromise: Promise<void> = Promise.resolve();
   private lastMtime: number = 0;
-  private syncInFlight: Promise<void> | null = null;
+  private syncInFlightByKey: Map<string, Promise<void>> = new Map();
+  private sliceLastSyncedAt: Partial<Record<keyof DatabaseState, number>> = {};
+  private sliceUpdatedAt: Partial<Record<keyof DatabaseState, string>> = {};
+  private loadedSlices: Set<keyof DatabaseState> = new Set();
+  private slicesInitialized: boolean = false;
+  private slicesInitInFlight: Promise<void> | null = null;
+
+  private normalizeUsers(rawUsers: any): UserProfile[] {
+    if (!Array.isArray(rawUsers)) {
+      return JSON.parse(JSON.stringify(initialUsers));
+    }
+    const normalized = rawUsers.map((u: any) => {
+      if (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN' || u.role === 'ADMIN_PM' || u.role === 'INVENTORY_MGR') {
+        return { ...u, role: 'ADMIN' };
+      }
+      if (u.role === 'SUPERVISOR') return { ...u, role: 'SUPERVISOR' };
+      if (u.role === 'ACCOUNTANT') return { ...u, role: 'ACCOUNTANT' };
+      if (u.role === 'CLIENT') return { ...u, role: 'CLIENT' };
+      return { ...u, role: 'WORKER' };
+    });
+    const existingUserIds = new Set(normalized.map((u: any) => u.id));
+    for (const seedUser of initialUsers) {
+      if (!existingUserIds.has(seedUser.id)) {
+        normalized.push(JSON.parse(JSON.stringify(seedUser)));
+      }
+    }
+    return normalized as UserProfile[];
+  }
+
+  private mergeSeedById<T extends { id: string }>(rawList: any, seedList: T[]): T[] {
+    if (!Array.isArray(rawList)) {
+      return JSON.parse(JSON.stringify(seedList));
+    }
+    const list = [...rawList];
+    const existingIds = new Set(list.map((item: any) => item.id));
+    for (const seedItem of seedList) {
+      if (!existingIds.has(seedItem.id)) {
+        list.push(JSON.parse(JSON.stringify(seedItem)));
+      }
+    }
+    return list as T[];
+  }
+
+  private normalizeSlice<K extends keyof DatabaseState>(key: K, value: any): DatabaseState[K] {
+    switch (key) {
+      case 'materials':
+        return this.mergeSeedById(value, initialMaterials) as DatabaseState[K];
+      case 'categories':
+        return this.mergeSeedById(value, initialCategories) as DatabaseState[K];
+      case 'users':
+        return this.normalizeUsers(value) as DatabaseState[K];
+      case 'companySettings': {
+        const settings = value && typeof value === 'object'
+          ? { ...value }
+          : JSON.parse(JSON.stringify(initialCompanySettings));
+        if (!settings.termsAndConditions) {
+          settings.termsAndConditions = JSON.parse(JSON.stringify(initialCompanySettings.termsAndConditions));
+        }
+        return settings as DatabaseState[K];
+      }
+      case 'warehouses':
+        return (Array.isArray(value) ? value : JSON.parse(JSON.stringify(initialWarehouses))) as DatabaseState[K];
+      case 'customers':
+        return (Array.isArray(value) ? value : JSON.parse(JSON.stringify(initialCustomers))) as DatabaseState[K];
+      case 'sites':
+        return (Array.isArray(value) ? value : JSON.parse(JSON.stringify(initialSites))) as DatabaseState[K];
+      case 'chartOfAccounts':
+        return (Array.isArray(value) && value.length > 0 ? value : JSON.parse(JSON.stringify(initialChartOfAccounts))) as DatabaseState[K];
+      case 'accountingPeriods':
+        return (Array.isArray(value) && value.length > 0 ? value : JSON.parse(JSON.stringify(initialAccountingPeriods))) as DatabaseState[K];
+      case 'costCenters':
+        return (Array.isArray(value) && value.length > 0 ? value : JSON.parse(JSON.stringify(initialCostCenters))) as DatabaseState[K];
+      case 'departments':
+        return (Array.isArray(value) && value.length > 0 ? value : JSON.parse(JSON.stringify(initialDepartments))) as DatabaseState[K];
+      default:
+        return (Array.isArray(value) ? value : []) as DatabaseState[K];
+    }
+  }
 
   private normalizeState(parsed: any): DatabaseState {
     if (!parsed || typeof parsed !== 'object') {
       return this.createSeedState();
     }
-
-    if (Array.isArray(parsed.materials)) {
-      const existingIds = new Set(parsed.materials.map((m: any) => m.id));
-      for (const seedMat of initialMaterials) {
-        if (!existingIds.has(seedMat.id)) {
-          parsed.materials.push(JSON.parse(JSON.stringify(seedMat)));
-        }
-      }
-    } else {
-      parsed.materials = JSON.parse(JSON.stringify(initialMaterials));
+    for (const key of STATE_KEYS) {
+      parsed[key] = this.normalizeSlice(key, parsed[key]);
     }
-
-    if (Array.isArray(parsed.categories)) {
-      const existingCatIds = new Set(parsed.categories.map((c: any) => c.id));
-      for (const seedCat of initialCategories) {
-        if (!existingCatIds.has(seedCat.id)) {
-          parsed.categories.push(JSON.parse(JSON.stringify(seedCat)));
-        }
-      }
-    } else {
-      parsed.categories = JSON.parse(JSON.stringify(initialCategories));
-    }
-
-    if (Array.isArray(parsed.users)) {
-      parsed.users = parsed.users.map((u: any) => {
-        if (u.role === 'ADMIN' || u.role === 'SUPER_ADMIN' || u.role === 'ADMIN_PM' || u.role === 'INVENTORY_MGR') {
-          return { ...u, role: 'ADMIN' };
-        }
-        if (u.role === 'SUPERVISOR') return { ...u, role: 'SUPERVISOR' };
-        if (u.role === 'ACCOUNTANT') return { ...u, role: 'ACCOUNTANT' };
-        if (u.role === 'CLIENT') return { ...u, role: 'CLIENT' };
-        return { ...u, role: 'WORKER' };
-      });
-      const existingUserIds = new Set(parsed.users.map((u: any) => u.id));
-      for (const seedUser of initialUsers) {
-        if (!existingUserIds.has(seedUser.id)) {
-          parsed.users.push(JSON.parse(JSON.stringify(seedUser)));
-        }
-      }
-    } else {
-      parsed.users = JSON.parse(JSON.stringify(initialUsers));
-    }
-
-    if (!parsed.companySettings) {
-      parsed.companySettings = JSON.parse(JSON.stringify(initialCompanySettings));
-    } else if (!parsed.companySettings.termsAndConditions) {
-      parsed.companySettings.termsAndConditions = JSON.parse(JSON.stringify(initialCompanySettings.termsAndConditions));
-    }
-
-    if (!parsed.warehouses) parsed.warehouses = JSON.parse(JSON.stringify(initialWarehouses));
-    if (!parsed.customers) parsed.customers = JSON.parse(JSON.stringify(initialCustomers));
-    if (!parsed.sites) parsed.sites = JSON.parse(JSON.stringify(initialSites));
-    if (!parsed.projects) parsed.projects = [];
-    if (!parsed.invoices) parsed.invoices = [];
-    if (!parsed.payments) parsed.payments = [];
-    if (!parsed.transactions) parsed.transactions = [];
-    if (!parsed.bufferRequests) parsed.bufferRequests = [];
-    if (!parsed.rentalExtensions) parsed.rentalExtensions = [];
-    if (!parsed.shiftingRequests) parsed.shiftingRequests = [];
-    if (!parsed.removalRequests) parsed.removalRequests = [];
-    if (!parsed.notifications) parsed.notifications = [];
-    if (!parsed.installationReminders) parsed.installationReminders = [];
-    if (!parsed.rentalExpiryReminders) parsed.rentalExpiryReminders = [];
-    if (!parsed.auditLogs) parsed.auditLogs = [];
-    if (!parsed.activityEvents) parsed.activityEvents = [];
-    if (!parsed.quotations) parsed.quotations = [];
-    if (!parsed.chartOfAccounts || parsed.chartOfAccounts.length === 0) {
-      parsed.chartOfAccounts = JSON.parse(JSON.stringify(initialChartOfAccounts));
-    }
-    if (!parsed.accountingPeriods || parsed.accountingPeriods.length === 0) {
-      parsed.accountingPeriods = JSON.parse(JSON.stringify(initialAccountingPeriods));
-    }
-    if (!parsed.costCenters || parsed.costCenters.length === 0) {
-      parsed.costCenters = JSON.parse(JSON.stringify(initialCostCenters));
-    }
-    if (!parsed.departments || parsed.departments.length === 0) {
-      parsed.departments = JSON.parse(JSON.stringify(initialDepartments));
-    }
-    if (!parsed.journalEntries) parsed.journalEntries = [];
-    if (!parsed.vendorBills) parsed.vendorBills = [];
-    if (!parsed.employees) parsed.employees = [];
-    if (!parsed.attendanceRecords) parsed.attendanceRecords = [];
-    if (!parsed.leaveRequests) parsed.leaveRequests = [];
-    if (!parsed.paySlips) parsed.paySlips = [];
-    if (!parsed.challans) parsed.challans = [];
-
     return parsed as DatabaseState;
   }
 
@@ -255,62 +286,209 @@ class ERPDataStore {
     }
   }
 
+  private async ensureSlicesInitialized(executor: { query: (text: string, params?: any[]) => Promise<any> }): Promise<void> {
+    if (this.slicesInitialized) return;
+    if (this.slicesInitInFlight) return this.slicesInitInFlight;
+
+    this.slicesInitInFlight = (async () => {
+      try {
+        await executor.query(
+          `INSERT INTO erp_state_sync (key, payload, updated_at)
+           VALUES ($1, '{}'::jsonb, NOW())
+           ON CONFLICT (key) DO NOTHING`,
+          [TX_LOCK_KEY]
+        );
+
+        const existingSlice = await executor.query(
+          `SELECT 1 FROM erp_state_sync WHERE key LIKE $1 LIMIT 1`,
+          [`${SLICE_PREFIX}%`]
+        );
+
+        if (existingSlice.rows.length === 0) {
+          // Migrate legacy monolithic 'latest_state' row server-side inside PostgreSQL (zero network transfer)
+          await executor.query(
+            `INSERT INTO erp_state_sync (key, payload, updated_at)
+             SELECT $1 || k, payload -> k, COALESCE(updated_at, NOW())
+             FROM erp_state_sync, jsonb_object_keys(payload) AS k
+             WHERE key = 'latest_state'
+             ON CONFLICT (key) DO NOTHING`,
+            [SLICE_PREFIX]
+          );
+
+          // Seed any missing slices from local seed/disk state
+          const initial = this.loadState();
+          const sliceKeys = STATE_KEYS.map((k) => `${SLICE_PREFIX}${k}`);
+          const slicePayloads = STATE_KEYS.map((k) => JSON.stringify(initial[k]));
+          await executor.query(
+            `INSERT INTO erp_state_sync (key, payload, updated_at)
+             SELECT k, p, NOW()
+             FROM UNNEST($1::text[], $2::jsonb[]) AS t(k, p)
+             ON CONFLICT (key) DO NOTHING`,
+            [sliceKeys, slicePayloads]
+          );
+        }
+
+        this.slicesInitialized = true;
+      } finally {
+        this.slicesInitInFlight = null;
+      }
+    })();
+
+    return this.slicesInitInFlight;
+  }
+
   /**
    * Synchronize in-memory state from Neon PostgreSQL before serving any read API request.
-   * Ensures every Vercel serverless instance always returns consistent, persisted database records.
+   * Uses per-slice metadata checks so routes only download slices that actually changed
+   * (and targeted routes like /api/notifications only sync their own slice).
    */
-  public async ensureSynced(): Promise<void> {
+  public async ensureSynced(
+    force: boolean = false,
+    requiredSlices?: (keyof DatabaseState)[]
+  ): Promise<void> {
     const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.IS_TEST);
     if (isTest) {
       this.syncFromDisk();
       return;
     }
 
-    if (this.syncInFlight) {
-      return this.syncInFlight;
+    const targetSlices: (keyof DatabaseState)[] =
+      requiredSlices && requiredSlices.length > 0
+        ? Array.from(new Set(requiredSlices))
+        : [...STATE_KEYS];
+
+    const SYNC_TTL_MS = 3_000;
+    const now = Date.now();
+    if (
+      !force &&
+      targetSlices.every(
+        (s) =>
+          this.loadedSlices.has(s) &&
+          now - (this.sliceLastSyncedAt[s] || 0) < SYNC_TTL_MS
+      )
+    ) {
+      return;
     }
 
-    this.syncInFlight = (async () => {
+    const inflightKey =
+      requiredSlices && requiredSlices.length > 0
+        ? [...targetSlices].sort().join(',')
+        : '__ALL__';
+
+    const existing = this.syncInFlightByKey.get(inflightKey);
+    if (existing) {
+      return existing;
+    }
+
+    const syncPromise = (async () => {
+      const startedAt = Date.now();
       try {
-        const { isPostgresEnabled, getDbPool, ensureErpStateTable } = await import('./postgres');
+        const { isPostgresEnabled, getDbPool, ensureErpStateTable, isTransientDbError } = await import('./postgres');
         if (!isPostgresEnabled()) {
           this.syncFromDisk();
           return;
         }
 
-        await ensureErpStateTable();
-        const pool = getDbPool();
-        const res = await pool.query(
-          "SELECT payload FROM erp_state_sync WHERE key = 'latest_state' LIMIT 1"
-        );
+        const runSyncOnce = async () => {
+          await ensureErpStateTable();
+          const pool = getDbPool();
+          await this.ensureSlicesInitialized(pool);
 
-        if (res.rows.length > 0 && res.rows[0].payload) {
-          this.state = this.normalizeState(res.rows[0].payload);
-        } else {
-          // Initialize empty Neon row once from local seed/disk state
-          const initial = this.loadState();
-          await pool.query(
-            `INSERT INTO erp_state_sync (key, payload, updated_at)
-             VALUES ('latest_state', $1::jsonb, NOW())
-             ON CONFLICT (key) DO NOTHING`,
-            [JSON.stringify(initial)]
+          const targetDbKeys = targetSlices.map((s) => `${SLICE_PREFIX}${s}`);
+          const metaRes = await pool.query(
+            `SELECT key, updated_at FROM erp_state_sync WHERE key = ANY($1)`,
+            [targetDbKeys]
           );
-          const seeded = await pool.query(
-            "SELECT payload FROM erp_state_sync WHERE key = 'latest_state' LIMIT 1"
-          );
-          this.state = seeded.rows[0]?.payload
-            ? this.normalizeState(seeded.rows[0].payload)
-            : initial;
+
+          const dbMetaBySlice = new Map<keyof DatabaseState, string | null>();
+          for (const row of metaRes.rows) {
+            const sliceName = String(row.key).slice(SLICE_PREFIX.length) as keyof DatabaseState;
+            dbMetaBySlice.set(
+              sliceName,
+              row.updated_at ? new Date(row.updated_at).toISOString() : null
+            );
+          }
+
+          const staleDbKeys: string[] = [];
+          const missingSeedSlices: (keyof DatabaseState)[] = [];
+          for (const s of targetSlices) {
+            if (!dbMetaBySlice.has(s)) {
+              missingSeedSlices.push(s);
+            } else {
+              const dbTs = dbMetaBySlice.get(s) || null;
+              if (!this.loadedSlices.has(s) || dbTs !== (this.sliceUpdatedAt[s] || null)) {
+                staleDbKeys.push(`${SLICE_PREFIX}${s}`);
+              }
+            }
+          }
+
+          if (missingSeedSlices.length > 0) {
+            const seedKeys = missingSeedSlices.map((s) => `${SLICE_PREFIX}${s}`);
+            const seedPayloads = missingSeedSlices.map((s) => JSON.stringify(this.state[s]));
+            await pool.query(
+              `INSERT INTO erp_state_sync (key, payload, updated_at)
+               SELECT k, p, NOW()
+               FROM UNNEST($1::text[], $2::jsonb[]) AS t(k, p)
+               ON CONFLICT (key) DO NOTHING`,
+              [seedKeys, seedPayloads]
+            );
+            staleDbKeys.push(...seedKeys);
+          }
+
+          if (staleDbKeys.length > 0) {
+            const rowsRes = await pool.query(
+              `SELECT key, payload, updated_at FROM erp_state_sync WHERE key = ANY($1)`,
+              [staleDbKeys]
+            );
+            for (const row of rowsRes.rows) {
+              const sliceName = String(row.key).slice(SLICE_PREFIX.length) as keyof DatabaseState;
+              (this.state as any)[sliceName] = this.normalizeSlice(sliceName, row.payload);
+              this.sliceUpdatedAt[sliceName] = row.updated_at
+                ? new Date(row.updated_at).toISOString()
+                : undefined;
+              this.loadedSlices.add(sliceName);
+            }
+          }
+
+          const syncedAt = Date.now();
+          for (const s of targetSlices) {
+            this.sliceLastSyncedAt[s] = syncedAt;
+          }
+
+          const elapsed = syncedAt - startedAt;
+          if (elapsed > 1500) {
+            console.warn(
+              `[ERPDataStore] Slow ensureSynced (${staleDbKeys.length} stale slices): ${elapsed}ms`
+            );
+          }
+        };
+
+        try {
+          await runSyncOnce();
+        } catch (firstErr: any) {
+          const msg = String(firstErr?.message || '').toLowerCase();
+          const isConnDrop =
+            msg.includes('connection terminated') ||
+            msg.includes('server conn crashed') ||
+            msg.includes('econnreset') ||
+            msg.includes('econnrefused');
+          if (isConnDrop && isTransientDbError(firstErr)) {
+            await new Promise((r) => setTimeout(r, 300));
+            await runSyncOnce();
+          } else {
+            throw firstErr;
+          }
         }
       } catch (err: any) {
         console.error('[ERPDataStore] Failed to sync from Neon PostgreSQL:', err?.message || err);
         throw new Error('Database connection error while loading ERP records. Please retry.');
       } finally {
-        this.syncInFlight = null;
+        this.syncInFlightByKey.delete(inflightKey);
       }
     })();
 
-    return this.syncInFlight;
+    this.syncInFlightByKey.set(inflightKey, syncPromise);
+    return syncPromise;
   }
 
   constructor() {
@@ -353,7 +531,10 @@ class ERPDataStore {
    * Concurrency mutex lock + PostgreSQL FOR UPDATE row lock:
    * Serializes transactional writes across both local and Vercel serverless instances.
    */
-  public async transaction<T>(fn: (state: DatabaseState) => Promise<T> | T): Promise<T> {
+  public async transaction<T>(
+    fn: (state: DatabaseState) => Promise<T> | T,
+    targetSlices?: (keyof DatabaseState)[]
+  ): Promise<T> {
     let releaseLock: () => void;
     const currentLock = new Promise<void>((resolve) => {
       releaseLock = resolve;
@@ -386,46 +567,156 @@ class ERPDataStore {
 
       await ensureErpStateTable();
       const pool = getDbPool();
+      const txStart = Date.now();
       const client = await pool.connect();
+      const acquireMs = Date.now() - txStart;
+      if (acquireMs > 1000) {
+        console.warn(`[ERPDataStore] Slow pool.connect(): ${acquireMs}ms`);
+      }
 
+      let clientErrored = false;
+      const beforeBySlice: Record<string, string> = {};
       try {
+        await client.query('BEGIN');
+        await client.query("SET LOCAL lock_timeout = '10000ms'");
+        await client.query("SET LOCAL idle_in_transaction_session_timeout = '15000ms'");
+
+        await this.ensureSlicesInitialized(client);
+
+        const activeSlices: readonly (keyof DatabaseState)[] =
+          targetSlices && targetSlices.length > 0
+            ? Array.from(new Set(targetSlices))
+            : STATE_KEYS;
+        const activeDbKeys = activeSlices.map((s) => `${SLICE_PREFIX}${s}`);
+
+        const lockStart = Date.now();
         await client.query(
-          "BEGIN; SET LOCAL lock_timeout = '8000ms'; SET LOCAL idle_in_transaction_session_timeout = '10000ms';"
+          `SELECT updated_at FROM erp_state_sync WHERE key = $1 FOR UPDATE`,
+          [TX_LOCK_KEY]
         );
-        const locked = await client.query(
-          "SELECT payload FROM erp_state_sync WHERE key = 'latest_state' FOR UPDATE"
+
+        const metaRes = await client.query(
+          `SELECT key, updated_at FROM erp_state_sync WHERE key = ANY($1)`,
+          [activeDbKeys]
         );
-        const rowExists = locked.rows.length > 0;
-        if (locked.rows[0]?.payload) {
-          this.state = this.normalizeState(locked.rows[0].payload);
+        const dbMetaBySlice = new Map<keyof DatabaseState, string | null>();
+        for (const row of metaRes.rows) {
+          const sliceName = String(row.key).slice(SLICE_PREFIX.length) as keyof DatabaseState;
+          dbMetaBySlice.set(
+            sliceName,
+            row.updated_at ? new Date(row.updated_at).toISOString() : null
+          );
         }
 
-        const result = await fn(this.state);
-        const serializedState = JSON.stringify(this.state);
+        const staleDbKeys: string[] = [];
+        const missingSeedSlices: (keyof DatabaseState)[] = [];
+        for (const s of activeSlices) {
+          if (!dbMetaBySlice.has(s)) {
+            missingSeedSlices.push(s);
+          } else {
+            const dbTs = dbMetaBySlice.get(s) || null;
+            if (!this.loadedSlices.has(s) || dbTs !== (this.sliceUpdatedAt[s] || null)) {
+              staleDbKeys.push(`${SLICE_PREFIX}${s}`);
+            }
+          }
+        }
 
-        if (rowExists) {
-          await client.query(
-            `UPDATE erp_state_sync
-             SET payload = $1::jsonb, updated_at = NOW()
-             WHERE key = 'latest_state'`,
-            [serializedState]
-          );
-        } else {
+        if (missingSeedSlices.length > 0) {
+          const seedKeys = missingSeedSlices.map((s) => `${SLICE_PREFIX}${s}`);
+          const seedPayloads = missingSeedSlices.map((s) => JSON.stringify(this.state[s]));
           await client.query(
             `INSERT INTO erp_state_sync (key, payload, updated_at)
-             VALUES ('latest_state', $1::jsonb, NOW())
-             ON CONFLICT (key) DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()`,
-            [serializedState]
+             SELECT k, p, NOW()
+             FROM UNNEST($1::text[], $2::jsonb[]) AS t(k, p)
+             ON CONFLICT (key) DO NOTHING`,
+            [seedKeys, seedPayloads]
+          );
+          staleDbKeys.push(...seedKeys);
+        }
+
+        if (staleDbKeys.length > 0) {
+          const rowsRes = await client.query(
+            `SELECT key, payload, updated_at FROM erp_state_sync WHERE key = ANY($1)`,
+            [staleDbKeys]
+          );
+          for (const row of rowsRes.rows) {
+            const sliceName = String(row.key).slice(SLICE_PREFIX.length) as keyof DatabaseState;
+            (this.state as any)[sliceName] = this.normalizeSlice(sliceName, row.payload);
+            this.sliceUpdatedAt[sliceName] = row.updated_at
+              ? new Date(row.updated_at).toISOString()
+              : undefined;
+            this.loadedSlices.add(sliceName);
+          }
+        }
+        const lockMs = Date.now() - lockStart;
+
+        const fnStart = Date.now();
+        for (const s of activeSlices) {
+          beforeBySlice[s] = JSON.stringify(this.state[s]);
+        }
+        const result = await fn(this.state);
+        const changedKeys: string[] = [];
+        const changedPayloads: string[] = [];
+        for (const s of activeSlices) {
+          const afterSerialized = JSON.stringify(this.state[s]);
+          if (afterSerialized !== beforeBySlice[s]) {
+            changedKeys.push(`${SLICE_PREFIX}${s}`);
+            changedPayloads.push(afterSerialized);
+          }
+        }
+        const fnMs = Date.now() - fnStart;
+
+        const writeStart = Date.now();
+        if (changedKeys.length > 0) {
+          const upserted = await client.query(
+            `INSERT INTO erp_state_sync (key, payload, updated_at)
+             SELECT k, p, NOW()
+             FROM UNNEST($1::text[], $2::jsonb[]) AS t(k, p)
+             ON CONFLICT (key) DO UPDATE
+             SET payload = EXCLUDED.payload, updated_at = NOW()
+             RETURNING key, updated_at`,
+            [changedKeys, changedPayloads]
+          );
+          for (const row of upserted.rows) {
+            const sliceName = String(row.key).slice(SLICE_PREFIX.length) as keyof DatabaseState;
+            if (row.updated_at) {
+              this.sliceUpdatedAt[sliceName] = new Date(row.updated_at).toISOString();
+            }
+          }
+          this.saveStateToDiskBestEffort();
+        }
+
+        await client.query('COMMIT');
+        const writeCommitMs = Date.now() - writeStart;
+        const syncedAt = Date.now();
+        for (const s of activeSlices) {
+          this.sliceLastSyncedAt[s] = syncedAt;
+        }
+
+        const totalMs = syncedAt - txStart;
+        if (totalMs > 1500) {
+          console.warn(
+            `[ERPDataStore] Slow transaction (${activeSlices.length} slices): ${totalMs}ms (acquire ${acquireMs}ms, lock+sync ${lockMs}ms, fn ${fnMs}ms, write+commit ${writeCommitMs}ms, changed=${changedKeys.length})`
           );
         }
-        await client.query('COMMIT');
-        this.saveStateToDiskBestEffort();
         return result;
-      } catch (err) {
+      } catch (err: any) {
+        clientErrored = true;
+        // Restore any in-memory mutations made before the transaction rolled back
+        for (const s of STATE_KEYS) {
+          if (beforeBySlice[s] !== undefined && JSON.stringify(this.state[s]) !== beforeBySlice[s]) {
+            try {
+              (this.state as any)[s] = JSON.parse(beforeBySlice[s]);
+            } catch {
+              this.loadedSlices.delete(s);
+            }
+          }
+        }
+        console.error(`[ERPDataStore] Transaction error after ${Date.now() - txStart}ms:`, err?.message || err);
         await client.query('ROLLBACK').catch(() => {});
         throw err;
       } finally {
-        client.release();
+        client.release(clientErrored);
       }
     } finally {
       releaseLock!();

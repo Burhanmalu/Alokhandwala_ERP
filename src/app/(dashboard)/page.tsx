@@ -569,12 +569,12 @@ export default function DashboardOverviewPage() {
             : cards.totalProjectOverdue || 0;
 
         return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#140b06]/70 backdrop-blur-xs">
+          <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-4 bg-[#140b06]/70 backdrop-blur-xs">
             <div
               className="fixed inset-0"
               onClick={() => setActiveFinancialCard(null)}
             />
-            <div className="relative z-10 w-full max-w-4xl bg-white rounded-xl shadow-2xl border border-[#d6c7b2] overflow-hidden text-stone-800 max-h-[90vh] flex flex-col">
+            <div className="relative z-10 w-full max-w-4xl bg-white rounded-xl shadow-2xl border border-[#d6c7b2] overflow-hidden text-stone-800 max-h-[94dvh] sm:max-h-[90dvh] flex flex-col">
               {/* Modal Header */}
               <div className="bg-[#24160c] px-5 py-4 text-white flex items-center justify-between shrink-0">
                 <div className="flex items-center gap-3">

@@ -1,13 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
-import { dbStore } from '@/lib/db/store';
+import { dbStore, DatabaseState } from '@/lib/db/store';
+import { classifyDbError } from '@/lib/db/postgres';
 import { ProjectService } from '@/lib/services/project-service';
 import { ReminderService } from '@/lib/services/reminder-service';
 import {
   calculateScaffoldingArea,
   calculateRentalDurationBreakdown,
   computeCustomerStatsFromProjects,
+  computeProjectFinancialSummary,
   getEffectiveRemovalDate,
   toDateOnlyString,
   verifyProjectChallanReconciliation,
@@ -15,14 +17,35 @@ import {
 
 export const dynamic = 'force-dynamic';
 
+const PROJECT_DETAIL_SLICES: (keyof DatabaseState)[] = [
+  'projects',
+  'activityEvents',
+  'invoices',
+  'shiftingRequests',
+  'removalRequests',
+  'rentalExtensions',
+  'bufferRequests',
+  'customers',
+  'sites',
+  'companySettings',
+  'challans',
+];
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const startedAt = Date.now();
   try {
-    await dbStore.ensureSynced();
+    await dbStore.ensureSynced(false, PROJECT_DETAIL_SLICES);
     const { id } = await params;
-    const project = dbStore.getProjects().find(p => p.id === id || p.projectCode === id);
+    let project = dbStore.getProjects().find(p => p.id === id || p.projectCode === id);
+
+    // If not found in cached state, force-sync project slices from Neon once before returning 404
+    if (!project) {
+      await dbStore.ensureSynced(true, PROJECT_DETAIL_SLICES);
+      project = dbStore.getProjects().find(p => p.id === id || p.projectCode === id);
+    }
 
     if (!project) {
       return NextResponse.json({ success: false, error: 'Project not found' }, { status: 404 });
@@ -57,7 +80,12 @@ export async function GET(
       },
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const classified = classifyDbError(error);
+    console.error(`[API /api/projects/[id]] GET error (${Date.now() - startedAt}ms) [${classified.code}]:`, classified.message);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message },
+      { status: classified.isDbError ? classified.status : 500 }
+    );
   }
 }
 
@@ -381,7 +409,12 @@ export async function PATCH(
           proj.installationWorkers = resolvedStaff.length > 0 ? resolvedStaff : undefined;
         }
 
-        if (body.status) proj.status = body.status;
+        if (body.status) {
+          if (body.status === 'CLOSED' && proj.status !== 'CLOSED' && proj.status !== 'RETURNED_RECONCILIATION') {
+            proj.previousActiveStatus = proj.status;
+          }
+          proj.status = body.status;
+        }
         if (body.rentalMode === 'BY_MONTH' || body.rentalMode === 'BY_DATE') {
           proj.rentalMode = body.rentalMode;
         }
@@ -481,12 +514,57 @@ export async function PATCH(
           };
         }
 
-        proj.totalAmount = totalAmount;
-        proj.agreedProjectPrice = totalAmount;
-        proj.paymentReceived = paymentReceived;
-        proj.advancePaidAmount = paymentReceived;
-        proj.balanceAmount = balanceAmount;
-        proj.completionDueAmount = balanceAmount;
+        if (Array.isArray(body.scaffoldingItems)) {
+          const nowIso = new Date().toISOString();
+          const existingPayments = (proj.scaffoldingPayments || []).filter((p: any) => !p.isReversed);
+          const incomingIds = new Set(body.scaffoldingItems.map((it: any) => it.id));
+          for (const prevItem of proj.scaffoldingItems || []) {
+            if (!incomingIds.has(prevItem.id)) {
+              const hasTx = existingPayments.some((p: any) => p.scaffoldingId === prevItem.id);
+              if (hasTx) {
+                throw new Error(`Cannot delete ${prevItem.label} because it has recorded payment history.`);
+              }
+            }
+          }
+          proj.scaffoldingItems = body.scaffoldingItems.map((it: any, idx: number) => {
+            const amt = Math.max(0, Math.round((Number(it.amount) || 0) * 100) / 100);
+            const txSum = existingPayments
+              .filter((p: any) => p.scaffoldingId === it.id)
+              .reduce((s: number, p: any) => s + (Number(p.amount) || 0), 0);
+            const rec = txSum > 0
+              ? Math.round(txSum * 100) / 100
+              : Math.max(0, Math.round((Number(it.receivedAmount) || 0) * 100) / 100);
+            if (rec > amt) {
+              throw new Error(`${it.label || `Scaffolding ${idx + 1}`}: Received Amount cannot exceed Scaffolding Amount.`);
+            }
+            return {
+              id: it.id || `scf-${Date.now()}-${idx + 1}`,
+              scaffoldingNumber: it.scaffoldingNumber || idx + 1,
+              label: it.label || `Scaffolding ${idx + 1}`,
+              amount: amt,
+              receivedAmount: rec,
+              balanceAmount: Math.round((amt - rec) * 100) / 100,
+              createdAt: it.createdAt || nowIso,
+              updatedAt: nowIso,
+            };
+          });
+          proj.scaffoldingCount = (proj.scaffoldingItems || []).length;
+        }
+
+        const summary = proj.scaffoldingItems && proj.scaffoldingItems.length > 0
+          ? computeProjectFinancialSummary(proj)
+          : null;
+
+        const finalTotal = summary ? summary.totalAgreedAmount : totalAmount;
+        const finalReceived = summary ? summary.totalReceived : paymentReceived;
+        const finalBalance = summary ? summary.totalBalance : balanceAmount;
+
+        proj.totalAmount = finalTotal;
+        proj.agreedProjectPrice = finalTotal;
+        proj.paymentReceived = finalReceived;
+        proj.advancePaidAmount = finalReceived;
+        proj.balanceAmount = finalBalance;
+        proj.completionDueAmount = finalBalance;
 
         proj.remark = body.remark !== undefined ? (body.remark ? body.remark.trim() : undefined) : proj.remark;
         proj.siteRemarks = proj.remark;

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
+import { classifyDbError } from '@/lib/db/postgres';
 import { ProjectService } from '@/lib/services/project-service';
 import { siteInspectionSchema, addProjectSchema } from '@/lib/validations';
 import { isEligibleActiveProjectStatus } from '@/lib/formatters';
@@ -7,8 +8,9 @@ import { isEligibleActiveProjectStatus } from '@/lib/formatters';
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
   try {
-    await dbStore.ensureSynced();
+    await dbStore.ensureSynced(false, ['projects']);
     const { searchParams } = new URL(req.url);
     const status = searchParams.get('status');
     const customerId = searchParams.get('customerId');
@@ -51,7 +53,12 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, count: projects.length, data: projects });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const classified = classifyDbError(error);
+    console.error(`[API /api/projects] GET error (${Date.now() - startedAt}ms) [${classified.code}]:`, classified.message);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message },
+      { status: classified.isDbError ? classified.status : 500 }
+    );
   }
 }
 
@@ -85,6 +92,8 @@ export async function POST(req: NextRequest) {
         removalDate: validated.removalDate,
         totalAmount: validated.totalAmount,
         paymentReceived: validated.paymentReceived,
+        scaffoldingCount: validated.scaffoldingCount,
+        scaffoldingItems: validated.scaffoldingItems,
         remark: validated.remark,
         followUpDate: validated.followUpDate,
         followUpNotes: validated.followUpNotes,

@@ -117,7 +117,30 @@ export function ProjectFormModal({
   const [installationDate, setInstallationDate] = useState('');
   const [removalDate, setRemovalDate] = useState('');
 
-  // Section C: Financial Details
+  // Section C: Scaffolding-wise Financial Details & Vehicle Charges
+  const [scaffoldingCountInput, setScaffoldingCountInput] = useState<string>('1');
+  const [scaffoldingCards, setScaffoldingCards] = useState<
+    Array<{
+      id: string;
+      scaffoldingNumber: number;
+      label: string;
+      amountInput: string;
+      receivedInput: string;
+      hasPaymentHistory?: boolean;
+    }>
+  >(() => [
+    {
+      id: `scf-${Date.now()}-1`,
+      scaffoldingNumber: 1,
+      label: 'Scaffolding 1',
+      amountInput: '0',
+      receivedInput: '0',
+      hasPaymentHistory: false,
+    },
+  ]);
+  const [pendingShrinkCount, setPendingShrinkCount] = useState<number | null>(null);
+
+  // Section D: Financial Details (legacy fallback when 0 scaffolding cards)
   const [totalAmountInput, setTotalAmountInput] = useState<string>('0');
   const [paymentReceivedInput, setPaymentReceivedInput] = useState<string>('0');
 
@@ -126,8 +149,8 @@ export function ProjectFormModal({
   const [followUpDate, setFollowUpDate] = useState('');
   const [followUpNotes, setFollowUpNotes] = useState('');
 
-  // GST Details State: Company GST inclusion option
-  const [includeCompanyGst, setIncludeCompanyGst] = useState<boolean>(true);
+  // GST Details State: Company GST inclusion option (defaults to No for new projects)
+  const [includeCompanyGst, setIncludeCompanyGst] = useState<boolean>(false);
 
   // Form Submission & Feedback State
   const [savingMode, setSavingMode] = useState<'NONE' | 'SAVE' | 'SAVE_AND_ADD'>('NONE');
@@ -197,10 +220,22 @@ export function ProjectFormModal({
     setRemovalDate('');
     setTotalAmountInput('0');
     setPaymentReceivedInput('0');
+    setScaffoldingCountInput('1');
+    setScaffoldingCards([
+      {
+        id: `scf-${Date.now()}-1`,
+        scaffoldingNumber: 1,
+        label: 'Scaffolding 1',
+        amountInput: '0',
+        receivedInput: '0',
+        hasPaymentHistory: false,
+      },
+    ]);
+    setPendingShrinkCount(null);
     setRemark('');
     setFollowUpDate('');
     setFollowUpNotes('');
-    setIncludeCompanyGst(true);
+    setIncludeCompanyGst(false);
     setError(null);
   };
 
@@ -270,10 +305,35 @@ export function ProjectFormModal({
         editingProject.paymentReceived ?? editingProject.advancePaidAmount ?? 0;
       setTotalAmountInput(String(tAmt));
       setPaymentReceivedInput(String(pRec));
+
+      const existingItems = editingProject.scaffoldingItems || [];
+      const activePayments = (editingProject.scaffoldingPayments || []).filter((p) => !p.isReversed);
+      if (existingItems.length > 0) {
+        setScaffoldingCountInput(String(existingItems.length));
+        setScaffoldingCards(
+          existingItems.map((it, idx) => ({
+            id: it.id,
+            scaffoldingNumber: it.scaffoldingNumber || idx + 1,
+            label: it.label || `Scaffolding ${idx + 1}`,
+            amountInput: String(it.amount ?? 0),
+            receivedInput: String(it.receivedAmount ?? 0),
+            hasPaymentHistory:
+              activePayments.some((p) => p.scaffoldingId === it.id) || (it.receivedAmount ?? 0) > 0,
+          }))
+        );
+      } else {
+        setScaffoldingCountInput('0');
+        setScaffoldingCards([]);
+      }
+      setPendingShrinkCount(null);
       setRemark(editingProject.remark || editingProject.siteRemarks || '');
       setFollowUpDate(editingProject.followUpDate || '');
       setFollowUpNotes(editingProject.followUpNotes || '');
-      setIncludeCompanyGst(editingProject.hasCompanyGst !== undefined ? Boolean(editingProject.hasCompanyGst) : true);
+      setIncludeCompanyGst(
+        editingProject.hasCompanyGst !== undefined
+          ? Boolean(editingProject.hasCompanyGst)
+          : Boolean(editingProject.companyGstNumber)
+      );
     } else {
       resetForm(ASSIGNED_SUPERVISOR_OPTIONS[0].id);
     }
@@ -334,10 +394,82 @@ export function ProjectFormModal({
     setRentalMode(nextMode);
   };
 
-  // Derived Financial Calculations: Balance Amount = Total Amount - Payment Received
-  const totalAmount = Math.max(0, Number(totalAmountInput) || 0);
-  const paymentReceived = Math.max(0, Number(paymentReceivedInput) || 0);
-  const isOverpaid = paymentReceived > totalAmount;
+  // Scaffolding-wise Financial Calculations
+  const applyScaffoldingCountChange = (targetCount: number, confirmedShrink = false) => {
+    const safeCount = Math.max(0, Math.min(100, Math.trunc(targetCount)));
+    setScaffoldingCountInput(String(safeCount));
+
+    if (safeCount === scaffoldingCards.length) return;
+
+    if (safeCount > scaffoldingCards.length) {
+      const additions: typeof scaffoldingCards = [];
+      for (let i = scaffoldingCards.length + 1; i <= safeCount; i++) {
+        additions.push({
+          id: `scf-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
+          scaffoldingNumber: i,
+          label: `Scaffolding ${i}`,
+          amountInput: '0',
+          receivedInput: '0',
+          hasPaymentHistory: false,
+        });
+      }
+      setScaffoldingCards((prev) => [...prev, ...additions]);
+      return;
+    }
+
+    // Shrinking: check if any removed cards have payment history or entered amounts
+    const removed = scaffoldingCards.slice(safeCount);
+    const hasBlockedPayments = removed.some((c) => c.hasPaymentHistory);
+    if (hasBlockedPayments) {
+      setError('Cannot remove scaffolding units that already have recorded payment history.');
+      setScaffoldingCountInput(String(scaffoldingCards.length));
+      return;
+    }
+
+    const hasEnteredAmounts = removed.some(
+      (c) => Number(c.amountInput) > 0 || Number(c.receivedInput) > 0
+    );
+    if (hasEnteredAmounts && !confirmedShrink) {
+      setPendingShrinkCount(safeCount);
+      setScaffoldingCountInput(String(scaffoldingCards.length));
+      return;
+    }
+
+    setScaffoldingCards((prev) => prev.slice(0, safeCount));
+    setPendingShrinkCount(null);
+  };
+
+  const hasScaffoldingMode = scaffoldingCards.length > 0;
+  const bufferChargesTotal = Math.max(0, Math.round((Number(editingProject?.bufferChargesTotal) || 0) * 100) / 100);
+  const extensionChargesTotal = Math.max(0, Math.round((Number(editingProject?.extensionChargesTotal) || 0) * 100) / 100);
+
+  const totalScaffoldingAmount = hasScaffoldingMode
+    ? Math.round(
+        scaffoldingCards.reduce((sum, c) => sum + Math.max(0, Number(c.amountInput) || 0), 0) * 100
+      ) / 100
+    : Math.max(0, Number(totalAmountInput) || 0);
+
+  const totalScaffoldingReceived = hasScaffoldingMode
+    ? Math.round(
+        scaffoldingCards.reduce((sum, c) => sum + Math.max(0, Number(c.receivedInput) || 0), 0) * 100
+      ) / 100
+    : Math.max(0, Number(paymentReceivedInput) || 0);
+
+  const anyScaffoldingOverpaid =
+    hasScaffoldingMode &&
+    scaffoldingCards.some(
+      (c) => (Number(c.receivedInput) || 0) > (Number(c.amountInput) || 0)
+    );
+
+  // Total Agreed Amount = Total Scaffolding Amount (+ Approved Buffer/Extension)
+  // Total Received = Scaffolding Payments Received ONLY
+  const totalAmount = hasScaffoldingMode
+    ? Math.round(
+        (totalScaffoldingAmount + bufferChargesTotal + extensionChargesTotal) * 100
+      ) / 100
+    : Math.max(0, Number(totalAmountInput) || 0);
+  const paymentReceived = totalScaffoldingReceived;
+  const isOverpaid = anyScaffoldingOverpaid || paymentReceived > totalAmount;
   const balanceAmount = Math.round((totalAmount - paymentReceived) * 100) / 100;
 
   // Fixed 3 assigned supervisor options
@@ -571,6 +703,21 @@ export function ProjectFormModal({
             totalAmount,
             paymentReceived,
             balanceAmount,
+            scaffoldingCount: scaffoldingCards.length,
+            scaffoldingItems: hasScaffoldingMode
+              ? scaffoldingCards.map((c) => {
+                  const amt = Math.max(0, Math.round((Number(c.amountInput) || 0) * 100) / 100);
+                  const rec = Math.max(0, Math.round((Number(c.receivedInput) || 0) * 100) / 100);
+                  return {
+                    id: c.id,
+                    scaffoldingNumber: c.scaffoldingNumber,
+                    label: c.label,
+                    amount: amt,
+                    receivedAmount: rec,
+                    balanceAmount: Math.round((amt - rec) * 100) / 100,
+                  };
+                })
+              : undefined,
             remark: remark.trim(),
             followUpDate: followUpDate || undefined,
             followUpNotes: followUpNotes.trim(),
@@ -618,6 +765,21 @@ export function ProjectFormModal({
             totalAmount,
             paymentReceived,
             balanceAmount,
+            scaffoldingCount: scaffoldingCards.length,
+            scaffoldingItems: hasScaffoldingMode
+              ? scaffoldingCards.map((c) => {
+                  const amt = Math.max(0, Math.round((Number(c.amountInput) || 0) * 100) / 100);
+                  const rec = Math.max(0, Math.round((Number(c.receivedInput) || 0) * 100) / 100);
+                  return {
+                    id: c.id,
+                    scaffoldingNumber: c.scaffoldingNumber,
+                    label: c.label,
+                    amount: amt,
+                    receivedAmount: rec,
+                    balanceAmount: Math.round((amt - rec) * 100) / 100,
+                  };
+                })
+              : undefined,
             remark: remark.trim(),
             followUpDate: followUpDate || undefined,
             followUpNotes: followUpNotes.trim(),
@@ -656,13 +818,13 @@ export function ProjectFormModal({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-[#140b06]/70 backdrop-blur-xs animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-2 sm:p-5 bg-[#140b06]/70 backdrop-blur-xs animate-in fade-in duration-200">
       <div
         className="fixed inset-0"
         onClick={() => !submitting && onClose()}
       />
 
-      <div className="relative z-10 w-full max-w-4xl bg-[#faf6ee] rounded-xl shadow-2xl border border-[#d6c7b2] flex flex-col max-h-[92vh] overflow-hidden">
+      <div className="relative z-10 w-full max-w-4xl bg-[#faf6ee] rounded-xl shadow-2xl border border-[#d6c7b2] flex flex-col max-h-[94dvh] sm:max-h-[92dvh] overflow-hidden">
         {/* Modal Header */}
         <div className="bg-[#24160c] text-white px-5 py-4 flex items-center justify-between border-b border-[#382315] shrink-0">
           <div className="flex items-center gap-3">
@@ -1427,22 +1589,191 @@ export function ProjectFormModal({
             )}
           </section>
 
-          {/* SECTION C: FINANCIAL DETAILS */}
+          {/* SECTION C: SCAFFOLDING-WISE FINANCIAL DETAILS */}
           <section className="bg-white rounded-lg border border-[#e5dac8] p-4 sm:p-5 space-y-4 shadow-2xs">
-            <div className="flex items-center justify-between pb-2.5 border-b border-[#f0e8db]">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#f0e8db]">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded bg-[#f7f2eb] border border-[#d6c7b2] flex items-center justify-center text-[#8f6541]">
+                  <Ruler className="w-3.5 h-3.5" />
+                </div>
+                <h3 className="font-bold text-sm text-[#24160c]">
+                  C. Scaffolding-wise Financial Details
+                </h3>
+              </div>
+              <span className="text-[11px] text-[#7d6553] font-mono">
+                Individual Scaffolding Tracking
+              </span>
+            </div>
+
+            <div>
+              <label className="block font-semibold text-[#4d301c] mb-1">
+                No. of Scaffolding
+              </label>
+              <input
+                type="number"
+                min="0"
+                max="100"
+                step="1"
+                value={scaffoldingCountInput}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setScaffoldingCountInput(val);
+                  if (val !== '' && !isNaN(Number(val))) {
+                    applyScaffoldingCountChange(Number(val));
+                  }
+                }}
+                placeholder="e.g. 5"
+                className="w-full max-w-xs px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+              />
+              <p className="text-[10px] text-[#7d6553] mt-1">
+                Enter the number of scaffolding units installed at this site to manage each unit&apos;s finances independently.
+              </p>
+            </div>
+
+            {pendingShrinkCount !== null && (
+              <div className="p-3 bg-amber-50 border border-amber-300 rounded-md flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-amber-950 font-semibold">
+                  Reducing scaffolding count to {pendingShrinkCount} will remove {scaffoldingCards.length - pendingShrinkCount} card(s) with entered amounts. Confirm removal?
+                </span>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingShrinkCount(null)}
+                    className="px-2.5 py-1 bg-white border border-[#d6c7b2] rounded text-[#4d301c] font-semibold cursor-pointer"
+                  >
+                    Keep Cards
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => applyScaffoldingCountChange(pendingShrinkCount, true)}
+                    className="px-2.5 py-1 bg-rose-700 text-white rounded font-bold cursor-pointer"
+                  >
+                    Confirm Remove
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {scaffoldingCards.length > 0 && (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 pt-1">
+                {scaffoldingCards.map((card, idx) => {
+                  const amt = Math.max(0, Number(card.amountInput) || 0);
+                  const rec = Math.max(0, Number(card.receivedInput) || 0);
+                  const cardBal = Math.round((amt - rec) * 100) / 100;
+                  const cardOverpaid = rec > amt;
+                  return (
+                    <div
+                      key={card.id}
+                      className="p-3 rounded-lg border border-[#e5dac8] bg-[#fbf9f5] space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between border-b border-[#ebdcc9] pb-1.5">
+                        <span className="font-bold text-xs text-[#24160c]">{card.label}</span>
+                        <span
+                          className={`text-[10px] font-mono font-bold px-1.5 py-0.5 rounded ${
+                            cardOverpaid
+                              ? 'bg-rose-100 text-rose-800'
+                              : cardBal === 0 && amt > 0
+                                ? 'bg-emerald-100 text-emerald-800'
+                                : 'bg-white text-[#714f36] border border-[#e5dac8]'
+                          }`}
+                        >
+                          Bal: {formatINR(cardBal, cardBal % 1 !== 0)}
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-2">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#574830] mb-0.5">
+                            Amount (₹)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={card.amountInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setScaffoldingCards((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, amountInput: val } : item))
+                              );
+                            }}
+                            className="w-full px-2 py-1.5 bg-white border border-[#d6c7b2] rounded font-mono font-bold text-[#24160c] text-xs focus:border-[#8f6541] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#574830] mb-0.5">
+                            Received (₹)
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={card.receivedInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setScaffoldingCards((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, receivedInput: val } : item))
+                              );
+                            }}
+                            className={`w-full px-2 py-1.5 bg-white border rounded font-mono font-bold text-xs focus:outline-none ${
+                              cardOverpaid
+                                ? 'border-rose-500 text-rose-900 bg-rose-50'
+                                : 'border-[#d6c7b2] text-emerald-800 focus:border-[#8f6541]'
+                            }`}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* SECTION D: FINANCIAL DETAILS */}
+          <section className="bg-white rounded-lg border border-[#e5dac8] p-4 sm:p-5 space-y-4 shadow-2xs">
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-[#f0e8db]">
               <div className="flex items-center gap-2">
                 <div className="w-6 h-6 rounded bg-[#f7f2eb] border border-[#d6c7b2] flex items-center justify-center text-[#8f6541]">
                   <IndianRupee className="w-3.5 h-3.5" />
                 </div>
                 <h3 className="font-bold text-sm text-[#24160c]">
-                  C. Financial Details
+                  D. Financial Details
                 </h3>
               </div>
               <span className="text-[11px] text-[#7d6553] font-mono">
-                Balance = Total Amount − Payment Received
+                Balance = Total Agreed − Total Received (Scaffolding Only)
               </span>
             </div>
 
+            {hasScaffoldingMode ? (
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                <div className="p-2.5 bg-[#fbf9f5] border border-[#e5dac8] rounded-md">
+                  <div className="text-[10px] text-[#7d6553] font-semibold">Total Scaffolding</div>
+                  <div className="font-mono font-bold text-sm text-[#24160c] mt-0.5">
+                    {formatINR(totalScaffoldingAmount, totalScaffoldingAmount % 1 !== 0)}
+                  </div>
+                </div>
+                <div className="p-2.5 bg-[#faf6ee] border border-[#d6c7b2] rounded-md">
+                  <div className="text-[10px] text-[#59371d] font-bold">Total Agreed Amount</div>
+                  <div className="font-mono font-bold text-sm text-[#24160c] mt-0.5">
+                    {formatINR(totalAmount, totalAmount % 1 !== 0)}
+                  </div>
+                </div>
+                <div className="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-md">
+                  <div className="text-[10px] text-emerald-800 font-bold">Total Received</div>
+                  <div className="font-mono font-bold text-sm text-emerald-800 mt-0.5">
+                    {formatINR(paymentReceived, paymentReceived % 1 !== 0)}
+                  </div>
+                </div>
+                <div className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-md">
+                  <div className="text-[10px] text-amber-900 font-bold">Total Balance</div>
+                  <div className="font-mono font-bold text-sm text-amber-900 mt-0.5">
+                    {formatINR(balanceAmount, balanceAmount % 1 !== 0)}
+                  </div>
+                </div>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Total Amount */}
               <div>
@@ -1509,6 +1840,7 @@ export function ProjectFormModal({
                 </div>
               </div>
             </div>
+            )}
 
             {isOverpaid && (
               <div className="p-2.5 bg-rose-50 border border-rose-300 rounded-md text-rose-800 text-[11px] font-semibold flex items-center gap-2">
@@ -1680,14 +2012,14 @@ export function ProjectFormModal({
             </div>
           </section>
 
-          {/* SECTION D: ADDITIONAL INFORMATION */}
+          {/* SECTION E: ADDITIONAL INFORMATION */}
           <section className="bg-white rounded-lg border border-[#e5dac8] p-4 sm:p-5 space-y-4 shadow-2xs">
             <div className="flex items-center gap-2 pb-2.5 border-b border-[#f0e8db]">
               <div className="w-6 h-6 rounded bg-[#f7f2eb] border border-[#d6c7b2] flex items-center justify-center text-[#8f6541]">
                 <FileText className="w-3.5 h-3.5" />
               </div>
               <h3 className="font-bold text-sm text-[#24160c]">
-                D. Additional Information
+                E. Additional Information
               </h3>
             </div>
 

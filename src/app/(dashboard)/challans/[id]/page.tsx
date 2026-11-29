@@ -44,10 +44,12 @@ export default function ChallanViewPage({
   const router = useRouter();
   const { currentUser, can } = useAuth();
 
-  const [challan, setChallan] = useState<Challan | null>(null);
+  const [challan, setChallan] = useState<(Challan & { project?: { id: string; projectCode: string; status: string; dismantleStatus?: string } }) | null>(null);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [previewImageIndex, setPreviewImageIndex] = useState<number | null>(null);
+  const [closedProjectModalId, setClosedProjectModalId] = useState<string | null>(null);
+  const [checkingEditStatus, setCheckingEditStatus] = useState(false);
 
   // Add Return Entry Modal
   const [returnModalOpen, setReturnModalOpen] = useState(false);
@@ -444,13 +446,35 @@ export default function ChallanViewPage({
           )}
 
           {can('CHALLAN_EDIT') && (
-            <Link
-              href={`/challans/${challan.id}/edit`}
-              className="h-9 px-3 bg-[#fbf7f0] hover:bg-[#ebdcc9] text-[#24160c] border border-[#d6c7b2] rounded-md text-xs font-semibold flex items-center gap-1.5 transition"
+            <button
+              type="button"
+              disabled={checkingEditStatus}
+              onClick={async () => {
+                setCheckingEditStatus(true);
+                try {
+                  const res = await fetch(`/api/challans/${challan.id}`, { cache: 'no-store' });
+                  const json = await res.json();
+                  const latest = json.success ? json.data : challan;
+                  if (latest?.project && (latest.project.status === 'CLOSED' || latest.project.dismantleStatus === 'COMPLETED')) {
+                    setClosedProjectModalId(latest.project.id);
+                    return;
+                  }
+                  router.push(`/challans/${challan.id}/edit`);
+                } catch {
+                  router.push(`/challans/${challan.id}/edit`);
+                } finally {
+                  setCheckingEditStatus(false);
+                }
+              }}
+              className="h-9 px-3 bg-[#fbf7f0] hover:bg-[#ebdcc9] text-[#24160c] border border-[#d6c7b2] rounded-md text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer disabled:opacity-60"
             >
-              <Edit3 className="w-3.5 h-3.5 text-[#8f6541]" />
+              {checkingEditStatus ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin text-[#8f6541]" />
+              ) : (
+                <Edit3 className="w-3.5 h-3.5 text-[#8f6541]" />
+              )}
               <span>Edit</span>
-            </Link>
+            </button>
           )}
 
           {can('CHALLAN_DELETE') && (
@@ -784,6 +808,50 @@ export default function ChallanViewPage({
             )}
           </div>
         </div>
+
+        {closedProjectModalId && (
+          <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+            <div className="fixed inset-0" onClick={() => setClosedProjectModalId(null)} />
+            <div className="relative z-10 w-full max-w-md bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs">
+              <div className="bg-[#5c1622] px-5 py-3.5 text-white flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <Lock className="w-4 h-4 text-[#c79e7c]" />
+                  <h3 className="text-sm font-bold">Project Is Closed</h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setClosedProjectModalId(null)}
+                  className="p-1 text-stone-200 hover:text-white cursor-pointer"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="p-5 space-y-3 text-stone-700 leading-relaxed">
+                <p>
+                  This Challan belongs to a project that has already been closed. You cannot edit this Challan while the project is closed.
+                </p>
+                <p>
+                  If you need to make changes to this Challan, first reopen the associated project using the <strong>Undo / Reopen Project</strong> option. After reopening the project, you can edit the Challan.
+                </p>
+              </div>
+              <div className="px-5 py-3.5 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setClosedProjectModalId(null)}
+                  className="px-4 py-1.5 bg-white border border-[#d6c7b2] rounded-md font-semibold text-stone-700 cursor-pointer"
+                >
+                  Cancel
+                </button>
+                <Link
+                  href={`/projects/${closedProjectModalId}`}
+                  className="px-4 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md font-bold inline-flex items-center gap-1.5"
+                >
+                  <span>View Project</span>
+                </Link>
+              </div>
+            </div>
+          </div>
+        )}
 
         {/* Lightbox Modal for Challan Images */}
         {previewImageIndex !== null && challan.images && challan.images[previewImageIndex] && (

@@ -38,7 +38,13 @@ import {
   AlertOctagon,
   Info,
   Edit3,
-  Trash2
+  Trash2,
+  FolderSearch,
+  Copy,
+  RefreshCw,
+  LayoutDashboard,
+  WifiOff,
+  ShieldAlert
 } from 'lucide-react';
 import {
   formatINR,
@@ -49,6 +55,9 @@ import {
   calculateScaffoldingArea,
   extractProjectDimensions,
   calculateRentalDurationBreakdown,
+  computeProjectFinancialSummary,
+  computeScaffoldingRowTotals,
+  computeCommonScaffoldingAllocation,
   getRemainingDaysInfo,
   getFollowUpStatus,
   calculateExtendedRemovalDate,
@@ -62,6 +71,9 @@ import { processAndUploadImage } from '@/lib/image-utils';
 import { OFFICIAL_TERMS_AND_CONDITIONS } from '@/lib/constants/terms-and-conditions';
 import { ProjectFormModal } from '@/components/projects/ProjectFormModal';
 import DismantleReconciliationPanel from '@/components/projects/DismantleReconciliationPanel';
+import ScaffoldingRentalActionModal from '@/components/projects/ScaffoldingRentalActionModal';
+import ScaffoldingDismantleModal from '@/components/projects/ScaffoldingDismantleModal';
+import ProjectAuditTimeline from '@/components/projects/ProjectAuditTimeline';
 
 function getQuotationReferenceLabel(status?: string): string {
   switch (status) {
@@ -122,6 +134,11 @@ export default function ProjectWorkspacePage({
 
   const [project, setProject] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [retrying, setRetrying] = useState(false);
+  const [loadErrorType, setLoadErrorType] = useState<
+    'NONE' | 'NOT_FOUND' | 'SERVER_ERROR' | 'NETWORK_ERROR' | 'UNAUTHORIZED'
+  >('NONE');
+  const [copiedProjectId, setCopiedProjectId] = useState(false);
   const [activeTab, setActiveTab] = useState<'overview' | 'measurements' | 'photos' | 'rental' | 'dismantle'>('overview');
   const [closing, setClosing] = useState(false);
   const [uploadingPhotos, setUploadingPhotos] = useState(false);
@@ -147,6 +164,9 @@ export default function ProjectWorkspacePage({
   const [bufferPaymentReceivedInput, setBufferPaymentReceivedInput] = useState<string>('0');
   const [bufferBalanceInput, setBufferBalanceInput] = useState<string>('0');
   const [bufferReason, setBufferReason] = useState<string>('');
+  const [bufferStartDateInput, setBufferStartDateInput] = useState<string>('');
+  const [bufferSelectedScaffoldingIds, setBufferSelectedScaffoldingIds] = useState<string[]>([]);
+  const [bufferChargePerScaffoldingInput, setBufferChargePerScaffoldingInput] = useState<string>('0');
   const [bufferSubmitting, setBufferSubmitting] = useState(false);
   const [bufferError, setBufferError] = useState<string | null>(null);
 
@@ -156,11 +176,37 @@ export default function ProjectWorkspacePage({
   const [extendProjTotalInput, setExtendProjTotalInput] = useState<string>('0');
   const [extendProjReceivedInput, setExtendProjReceivedInput] = useState<string>('0');
   const [extendProjBalanceInput, setExtendProjBalanceInput] = useState<string>('0');
+  const [extendStartDateInput, setExtendStartDateInput] = useState<string>('');
+  const [extendSelectedScaffoldingIds, setExtendSelectedScaffoldingIds] = useState<string[]>([]);
+  const [extendChargePerScaffoldingInput, setExtendChargePerScaffoldingInput] = useState<string>('0');
   const [extendReason, setExtendReason] = useState<string>('');
   const [extendSubmitting, setExtendSubmitting] = useState(false);
   const [extendError, setExtendError] = useState<string | null>(null);
 
+  // Scaffolding Payment Modal States
+  const [paymentModalOpen, setPaymentModalOpen] = useState(false);
+  const [paymentScaffoldingId, setPaymentScaffoldingId] = useState<string>('');
+  const [paymentDateInput, setPaymentDateInput] = useState<string>('');
+  const [paymentAmountInput, setPaymentAmountInput] = useState<string>('');
+  const [paymentModeInput, setPaymentModeInput] = useState<'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER'>('CASH');
+  const [paymentReferenceInput, setPaymentReferenceInput] = useState<string>('');
+  const [paymentRemarksInput, setPaymentRemarksInput] = useState<string>('');
+  const [submittingPayment, setSubmittingPayment] = useState(false);
+  const [paymentError, setPaymentError] = useState<string | null>(null);
+  const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
+  const paymentClientReqIdRef = React.useRef<string>('');
+
+  // Undo / Reopen Closed Project Modal States
+  const [reopenModalOpen, setReopenModalOpen] = useState(false);
+  const [reopenReasonPreset, setReopenReasonPreset] = useState<string>('Incorrect dismantling completion');
+  const [reopenReasonNotes, setReopenReasonNotes] = useState<string>('');
+  const [reopenTargetStatus, setReopenTargetStatus] = useState<string>('');
+  const [reopenNeedsStatusSelect, setReopenNeedsStatusSelect] = useState(false);
+  const [reopening, setReopening] = useState(false);
+  const [reopenError, setReopenError] = useState<string | null>(null);
+
   const [dismantleModalState, setDismantleModalState] = useState<'NONE' | 'BLOCKED' | 'CONFIRM'>('NONE');
+  const [scaffoldingDismantleModalOpen, setScaffoldingDismantleModalOpen] = useState(false);
   const [dismantleCheck, setDismantleCheck] = useState<any>(null);
   const [checkingDismantle, setCheckingDismantle] = useState(false);
 
@@ -178,6 +224,8 @@ export default function ProjectWorkspacePage({
       setDismantleCheck(check || { allowed: true, pendingMaterials: [] });
       if (check && !check.allowed) {
         setDismantleModalState('BLOCKED');
+      } else if (Array.isArray(latest.scaffoldingItems) && latest.scaffoldingItems.length > 0) {
+        setScaffoldingDismantleModalOpen(true);
       } else {
         setDismantleModalState('CONFIRM');
       }
@@ -186,6 +234,8 @@ export default function ProjectWorkspacePage({
       setDismantleCheck(check || { allowed: true, pendingMaterials: [] });
       if (check && !check.allowed) {
         setDismantleModalState('BLOCKED');
+      } else if (Array.isArray(project.scaffoldingItems) && project.scaffoldingItems.length > 0) {
+        setScaffoldingDismantleModalOpen(true);
       } else {
         setDismantleModalState('CONFIRM');
       }
@@ -281,11 +331,14 @@ export default function ProjectWorkspacePage({
     const curBalance = Math.round((curTotal - curReceived) * 100) / 100;
 
     setBufferDaysInput(String(safeDays));
+    setBufferStartDateInput(baseRemovalStr);
     setBufferEndDateInput(defaultEnd);
     setBufferPaymentStatus('UNPAID');
     setBufferTotalAgreedInput(String(curTotal));
     setBufferPaymentReceivedInput(String(curReceived));
     setBufferBalanceInput(String(curBalance));
+    setBufferSelectedScaffoldingIds((project.scaffoldingItems || []).map((s: any) => s.id));
+    setBufferChargePerScaffoldingInput('0');
     setBufferReason('');
     setBufferError(null);
     setBufferModalOpen(true);
@@ -306,10 +359,21 @@ export default function ProjectWorkspacePage({
       return;
     }
 
+    const chargePerUnit = Math.max(0, Number(bufferChargePerScaffoldingInput) || 0);
+    const hasScaffoldingSelection = (project.scaffoldingItems || []).length > 0;
+    if (hasScaffoldingSelection && bufferSelectedScaffoldingIds.length === 0) {
+      setBufferError('Please select at least one scaffolding unit for the buffer period.');
+      return;
+    }
+
     const payload: Record<string, any> = {
       requestedBufferDays: numDays,
       bufferEndDate: bufferEndDateInput,
+      startDate: bufferStartDateInput || undefined,
       paymentStatus: bufferPaymentStatus,
+      selectedScaffoldingIds: hasScaffoldingSelection ? bufferSelectedScaffoldingIds : undefined,
+      chargePerScaffolding: hasScaffoldingSelection ? chargePerUnit : undefined,
+      additionalCharges: hasScaffoldingSelection ? bufferSelectedScaffoldingIds.length * chargePerUnit : 0,
       reason:
         bufferReason.trim() ||
         `Configured ${numDays}-day rental buffer period (${bufferPaymentStatus === 'PAID' ? 'Paid' : 'Unpaid'}) activated`,
@@ -373,6 +437,9 @@ export default function ProjectWorkspacePage({
 
     setExtendType('MONTHS');
     setExtendValueInput('1');
+    setExtendStartDateInput(toDateOnlyString(getEffectiveRemovalDate(project)) || toDateOnlyString(new Date()));
+    setExtendSelectedScaffoldingIds((project?.scaffoldingItems || []).map((s: any) => s.id));
+    setExtendChargePerScaffoldingInput('0');
     setExtendProjTotalInput(String(curTotal));
     setExtendProjReceivedInput(String(curReceived));
     setExtendProjBalanceInput(String(curBalance));
@@ -414,6 +481,13 @@ export default function ProjectWorkspacePage({
     setExtendSubmitting(true);
     setExtendError(null);
 
+    const hasScaffoldingItems = (project?.scaffoldingItems || []).length > 0;
+    const extChargePerUnit = Math.max(0, Number(extendChargePerScaffoldingInput) || 0);
+    if (hasScaffoldingItems && extendSelectedScaffoldingIds.length === 0) {
+      setExtendError('Please select at least one scaffolding unit to extend.');
+      return;
+    }
+
     try {
       const res = await fetch(`/api/projects/${project.id}/extend`, {
         method: 'POST',
@@ -421,9 +495,13 @@ export default function ProjectWorkspacePage({
         body: JSON.stringify({
           extensionType: extendType,
           extensionValue: numericDuration,
-          projectTotalAmount: nextProjTotal,
-          projectPaymentReceived: nextProjReceived,
-          projectBalanceAmount: nextProjBalance,
+          startDate: extendStartDateInput || undefined,
+          selectedScaffoldingIds: hasScaffoldingItems ? extendSelectedScaffoldingIds : undefined,
+          chargePerScaffolding: hasScaffoldingItems ? extChargePerUnit : undefined,
+          additionalCharges: hasScaffoldingItems ? extendSelectedScaffoldingIds.length * extChargePerUnit : undefined,
+          projectTotalAmount: hasScaffoldingItems ? undefined : nextProjTotal,
+          projectPaymentReceived: hasScaffoldingItems ? undefined : nextProjReceived,
+          projectBalanceAmount: hasScaffoldingItems ? undefined : nextProjBalance,
           extensionReason: extendReason.trim() || undefined,
           monthlyRentalRate: project.monthlyRentalRate || 0,
           actorId: currentUser?.id || 'usr-admin-01',
@@ -452,6 +530,166 @@ export default function ProjectWorkspacePage({
     }
   };
 
+  const handleOpenPaymentModal = (defaultScaffoldingId?: string) => {
+    const items = project?.scaffoldingItems || [];
+    const firstWithDue =
+      items.find((s: any) => s.id === defaultScaffoldingId) ||
+      items.find((s: any) => Math.max(0, (Number(s.amount) || 0) - (Number(s.receivedAmount) || 0)) > 0) ||
+      items[0];
+    setPaymentScaffoldingId(defaultScaffoldingId || firstWithDue?.id || 'ALL_SCAFFOLDING');
+    setPaymentDateInput(toDateOnlyString(new Date()));
+    setPaymentAmountInput('');
+    setPaymentModeInput('CASH');
+    setPaymentReferenceInput('');
+    setPaymentRemarksInput('');
+    setPaymentError(null);
+    paymentClientReqIdRef.current = `pay-req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setPaymentModalOpen(true);
+  };
+
+  const handleSubmitPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!project || submittingPayment) return;
+    setPaymentError(null);
+
+    const amt = Number(paymentAmountInput);
+    if (!paymentScaffoldingId) {
+      setPaymentError('Please select a Scaffolding unit.');
+      return;
+    }
+    if (!paymentDateInput) {
+      setPaymentError('Please select a Payment Date.');
+      return;
+    }
+    if (isNaN(amt) || amt <= 0) {
+      setPaymentError('Please enter a valid payment amount greater than ₹0.');
+      return;
+    }
+
+    setSubmittingPayment(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/payments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          scaffoldingId: paymentScaffoldingId,
+          paymentDate: paymentDateInput,
+          amount: amt,
+          paymentMode: paymentModeInput,
+          transactionReference: paymentReferenceInput.trim() || undefined,
+          remarks: paymentRemarksInput.trim() || undefined,
+          clientRequestId:
+            paymentClientReqIdRef.current ||
+            `pay-req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          actorId: currentUser?.id || 'usr-admin-01',
+          actorName: currentUser?.fullName || 'Admin',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to record payment.');
+      }
+      setProject((prev: any) => ({ ...prev, ...json.data }));
+      setPaymentModalOpen(false);
+      setRentalBanner({
+        type: 'success',
+        text: `Payment of ${formatINR(amt, amt % 1 !== 0)} recorded successfully.`,
+      });
+    } catch (err: any) {
+      setPaymentError(err?.message || 'Failed to record payment.');
+    } finally {
+      setSubmittingPayment(false);
+    }
+  };
+
+  const handleReversePayment = async (paymentId: string) => {
+    if (!project || reversingPaymentId) return;
+    const reason = window.prompt('Enter reason for reversing this payment entry:', 'Incorrect entry');
+    if (!reason || !reason.trim()) return;
+
+    setReversingPaymentId(paymentId);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/payments`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentId,
+          reversalReason: reason.trim(),
+          actorId: currentUser?.id || 'usr-admin-01',
+          actorName: currentUser?.fullName || 'Admin',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to reverse payment.');
+      }
+      setProject((prev: any) => ({ ...prev, ...json.data }));
+      setRentalBanner({
+        type: 'success',
+        text: 'Payment entry reversed and balances recalculated.',
+      });
+    } catch (err: any) {
+      alert(err?.message || 'Failed to reverse payment.');
+    } finally {
+      setReversingPaymentId(null);
+    }
+  };
+
+  const handleOpenReopenModal = () => {
+    setReopenReasonPreset('Incorrect dismantling completion');
+    setReopenReasonNotes('');
+    setReopenTargetStatus('');
+    setReopenNeedsStatusSelect(false);
+    setReopenError(null);
+    setReopenModalOpen(true);
+  };
+
+  const handleConfirmReopenProject = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!project || reopening) return;
+    setReopening(true);
+    setReopenError(null);
+
+    const combinedReason = [
+      reopenReasonPreset === 'Other' ? '' : reopenReasonPreset,
+      reopenReasonNotes.trim(),
+    ]
+      .filter(Boolean)
+      .join(' — ');
+
+    try {
+      const res = await fetch(`/api/projects/${project.id}/reopen`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          reason: combinedReason || undefined,
+          targetStatus: reopenTargetStatus || undefined,
+          actorId: currentUser?.id || 'usr-admin-01',
+          actorName: currentUser?.fullName || 'Admin',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        const msg = json.error || 'Failed to reopen project.';
+        if (msg.toLowerCase().includes('select the appropriate status')) {
+          setReopenNeedsStatusSelect(true);
+        }
+        throw new Error(msg);
+      }
+
+      await fetchProjectDetails();
+      setReopenModalOpen(false);
+      setRentalBanner({
+        type: 'success',
+        text: `Project ${project.projectCode} reopened (${json.data?.status}). Associated Challans can now be edited.`,
+      });
+    } catch (err: any) {
+      setReopenError(err?.message || 'Unable to reopen project.');
+    } finally {
+      setReopening(false);
+    }
+  };
+
   useEffect(() => {
     fetchProjectDetails();
     fetch('/api/settings')
@@ -464,20 +702,40 @@ export default function ProjectWorkspacePage({
       .catch(() => { });
   }, [id]);
 
-  const fetchProjectDetails = async () => {
+  const fetchProjectDetails = async (isRetry = false) => {
+    if (isRetry) {
+      setRetrying(true);
+    }
     try {
-      const res = await fetch(`/api/projects/${id}`);
-      const json = await res.json();
-      if (json.success) {
-        setProject(json.data);
-        if (json.data?.configuredBufferDays) {
-          setConfiguredBufferDays(Number(json.data.configuredBufferDays));
-        }
+      const res = await fetch(`/api/projects/${encodeURIComponent(id)}`, { cache: 'no-store' });
+      const json = await res.json().catch(() => ({}));
+      if (res.status === 404) {
+        setProject(null);
+        setLoadErrorType('NOT_FOUND');
+        return;
+      }
+      if (res.status === 401 || res.status === 403) {
+        setProject(null);
+        setLoadErrorType('UNAUTHORIZED');
+        return;
+      }
+      if (!res.ok || !json.success) {
+        setProject(null);
+        setLoadErrorType('SERVER_ERROR');
+        return;
+      }
+      setProject(json.data);
+      setLoadErrorType('NONE');
+      if (json.data?.configuredBufferDays) {
+        setConfiguredBufferDays(Number(json.data.configuredBufferDays));
       }
     } catch (e) {
       console.error(e);
+      setProject(null);
+      setLoadErrorType('NETWORK_ERROR');
     } finally {
       setLoading(false);
+      setRetrying(false);
     }
   };
 
@@ -621,13 +879,118 @@ export default function ProjectWorkspacePage({
   }
 
   if (!project) {
+    const isNetwork = loadErrorType === 'NETWORK_ERROR';
+    const isServer = loadErrorType === 'SERVER_ERROR';
+    const isUnauth = loadErrorType === 'UNAUTHORIZED';
+
+    const title = isNetwork
+      ? 'Connection Failed'
+      : isServer
+      ? 'Unable to Load Project'
+      : isUnauth
+      ? 'Access Restricted'
+      : 'Project Not Found';
+
+    const description = isNetwork
+      ? 'Unable to connect to the server. Check your internet connection and try again.'
+      : isServer
+      ? 'Unable to load project details. Please try again.'
+      : isUnauth
+      ? 'You do not have permission to view this project.'
+      : "We couldn't find this project. It may have been deleted, moved, or the project link may be incorrect.";
+
+    const handleCopyId = () => {
+      if (typeof navigator !== 'undefined' && navigator.clipboard) {
+        navigator.clipboard.writeText(String(id)).then(() => {
+          setCopiedProjectId(true);
+          setTimeout(() => setCopiedProjectId(false), 2000);
+        }).catch(() => {});
+      }
+    };
+
     return (
-      <div className="text-center py-16 space-y-4">
-        <div className="text-lg font-bold text-slate-800">Project Not Found</div>
-        <p className="text-xs text-slate-500">The project identifier '{id}' could not be located in the database.</p>
-        <Link href="/projects" className="px-4 py-2 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] border border-[#19100a] rounded-md text-xs font-semibold">
-          Return to Projects Directory
-        </Link>
+      <div className="min-h-[60vh] flex items-center justify-center px-3 py-8 sm:py-12">
+        <div className="w-full max-w-lg bg-white rounded-xl border border-[#d6c7b2] shadow-md overflow-hidden">
+          <div className="h-1.5 bg-[#24160c]" />
+          <div className="p-6 sm:p-8 text-center space-y-5">
+            <div className="w-14 h-14 mx-auto rounded-xl bg-[#faf6ee] border border-[#e5dac8] flex items-center justify-center text-[#6b1d2f]">
+              {isNetwork ? (
+                <WifiOff className="w-7 h-7" />
+              ) : isServer ? (
+                <AlertTriangle className="w-7 h-7 text-amber-700" />
+              ) : isUnauth ? (
+                <ShieldAlert className="w-7 h-7" />
+              ) : (
+                <FolderSearch className="w-7 h-7 text-[#4d301c]" />
+              )}
+            </div>
+
+            <div className="space-y-2">
+              <h1 className="text-xl font-bold text-[#24160c] tracking-tight">{title}</h1>
+              <p className="text-xs sm:text-sm text-[#59371d] leading-relaxed max-w-md mx-auto">
+                {description}
+              </p>
+            </div>
+
+            {!isUnauth && (
+              <div className="p-3.5 bg-[#fbf9f5] border border-[#e5dac8] rounded-lg flex flex-wrap items-center justify-between gap-2 text-left">
+                <div className="min-w-0 flex-1">
+                  <span className="text-[10px] font-bold uppercase tracking-wider text-[#7d6553] block">
+                    Project ID
+                  </span>
+                  <code className="font-mono text-xs font-bold text-[#24160c] break-all">
+                    {id}
+                  </code>
+                </div>
+                <button
+                  type="button"
+                  onClick={handleCopyId}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-white border border-[#d6c7b2] hover:bg-[#faf6ee] text-[11px] font-semibold text-[#4d301c] transition cursor-pointer shrink-0"
+                >
+                  {copiedProjectId ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-700" />
+                      <span className="text-emerald-700">Copied</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Copy</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2.5 pt-1">
+              <Link
+                href="/projects"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#24160c] hover:bg-[#382315] text-[#f3c669] border border-[#19100a] rounded-lg text-xs font-bold transition shadow-2xs"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>Back to Projects</span>
+              </Link>
+
+              <button
+                type="button"
+                disabled={retrying}
+                onClick={() => fetchProjectDetails(true)}
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-[#faf6ee] hover:bg-[#f2e8d7] text-[#24160c] border border-[#d6c7b2] rounded-lg text-xs font-bold transition cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw className={`w-3.5 h-3.5 ${retrying ? 'animate-spin' : ''}`} />
+                <span>{retrying ? 'Retrying...' : 'Try Again'}</span>
+              </button>
+
+              <Link
+                href="/"
+                className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 bg-white hover:bg-[#fbf9f5] text-[#59371d] border border-[#e5dac8] rounded-lg text-xs font-semibold transition"
+              >
+                <LayoutDashboard className="w-3.5 h-3.5" />
+                <span>Go to Dashboard</span>
+              </Link>
+            </div>
+          </div>
+        </div>
       </div>
     );
   }
@@ -869,6 +1232,19 @@ export default function ProjectWorkspacePage({
                   </button>
                 )}
               </div>
+            )}
+
+            {/* Undo / Reopen Closed or Completed Project (Admin only) */}
+            {(project.status === 'CLOSED' || project.dismantleStatus === 'COMPLETED') && can('PROJECT_REOPEN') && (
+              <button
+                type="button"
+                onClick={handleOpenReopenModal}
+                className="w-full sm:w-auto h-9 px-3.5 bg-[#fbf7f0] hover:bg-[#ebdcc9] text-[#5c1622] border border-[#c79e7c] rounded-md text-xs font-bold shadow-xs transition flex items-center justify-center gap-1.5 cursor-pointer"
+                title="Reopen this closed project to restore editing and Challan modifications"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-[#5c1622]" />
+                <span>Undo / Reopen Project</span>
+              </button>
             )}
 
             {/* Close Project */}
@@ -1181,6 +1557,193 @@ export default function ProjectWorkspacePage({
               </div>
             </div>
           </div>
+
+          {/* Scaffolding-wise Financial Overview & Payment History */}
+          {(() => {
+            const fin = computeProjectFinancialSummary(project);
+            const scaffoldingItems = project.scaffoldingItems || [];
+            const payments = project.scaffoldingPayments || [];
+            return (
+              <div className="md:col-span-2 xl:col-span-3 space-y-5 mt-2">
+                {scaffoldingItems.length > 0 && (
+                  <div className="bg-white p-5 rounded-lg border border-[#e8decb] shadow-2xs space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e8db] pb-3">
+                      <div>
+                        <h3 className="text-xs font-bold text-[#24160c] uppercase tracking-wider">
+                          Scaffolding-wise Financial Overview
+                        </h3>
+                        <p className="text-[11px] text-stone-500 mt-0.5">
+                          {fin.scaffoldingCount} Scaffolding unit(s)
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleOpenPaymentModal()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md text-xs font-bold shadow-xs transition cursor-pointer"
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        <span>Add Payment</span>
+                      </button>
+                    </div>
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead className="bg-[#fbf9f5] text-[10px] font-bold uppercase tracking-wider text-stone-500 border-b border-[#e8decb]">
+                          <tr>
+                            <th className="px-3 py-2.5"># / Scaffolding</th>
+                            <th className="px-3 py-2.5">Original Removal</th>
+                            <th className="px-3 py-2.5">Current Removal</th>
+                            <th className="px-3 py-2.5 text-right">Base Amount</th>
+                            <th className="px-3 py-2.5 text-right">Base Received</th>
+                            <th className="px-3 py-2.5 text-right">Buffer (Days / Chg / Paid / Due)</th>
+                            <th className="px-3 py-2.5 text-right">Extra Rental (Days / Chg / Paid / Due)</th>
+                            <th className="px-3 py-2.5 text-right whitespace-nowrap">Total Received</th>
+                            <th className="px-3 py-2.5 text-right whitespace-nowrap">Total Overdue</th>
+                            <th className="px-3 py-2.5 text-right whitespace-nowrap">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#f0e8db] font-mono">
+                          {scaffoldingItems.map((item: any) => {
+                            const amt = Number(item.amount) || 0;
+                            const rec = Number(item.receivedAmount) || 0;
+                            const bal = Math.max(0, Math.round((amt - rec) * 100) / 100);
+                            const origRem = item.originalRemovalDate || project.originalRemovalDate;
+                            const curRem = item.currentRemovalDate || project.removalDate || project.rentalEndDate;
+                            const bufDays = Number(item.bufferDays) || 0;
+                            const bufChg = Number(item.bufferCharges) || 0;
+                            const bufPaid = Number(item.bufferPaidAmount) || 0;
+                            const bufDue = Math.max(0, Math.round((bufChg - bufPaid) * 100) / 100);
+                            const extDays = Number(item.extraRentalDays) || 0;
+                            const extChg = Number(item.extraRentalCharges) || 0;
+                            const extPaid = Number(item.rentalPaidAmount) || 0;
+                            const extDue = Math.max(0, Math.round((extChg - extPaid) * 100) / 100);
+                            const { totalReceived: scafTotalReceived, totalOverdue: scafTotalOverdue } =
+                              computeScaffoldingRowTotals(item);
+
+                            return (
+                              <tr key={item.id} className={item.dismantleStatus === 'DISMANTLED' ? 'bg-stone-50/70' : 'hover:bg-[#fcfbf9]'}>
+                                <td className="px-3 py-2.5 font-sans font-semibold text-[#24160c]">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className="text-[10px] font-mono text-stone-400">#{item.scaffoldingNumber}</span>
+                                    <span>{item.label}</span>
+                                    {item.dismantleStatus === 'DISMANTLED' ? (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-stone-200 text-stone-700">
+                                        Dismantled
+                                      </span>
+                                    ) : (
+                                      <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-emerald-100 text-emerald-800">
+                                        Active
+                                      </span>
+                                    )}
+                                  </div>
+                                </td>
+                                <td className="px-3 py-2.5 text-stone-600 whitespace-nowrap">{formatDate(origRem)}</td>
+                                <td className="px-3 py-2.5 font-bold text-[#24160c] whitespace-nowrap">{formatDate(curRem)}</td>
+                                <td className="px-3 py-2.5 text-right text-[#24160c]">{formatINR(amt, amt % 1 !== 0)}</td>
+                                <td className="px-3 py-2.5 text-right text-emerald-700 font-semibold">{formatINR(rec, rec % 1 !== 0)}</td>
+                                <td className="px-3 py-2.5 text-right text-[11px] whitespace-nowrap">
+                                  <span className="text-stone-600">{bufDays}d</span> ·{' '}
+                                  <span className="text-[#24160c]">{formatINR(bufChg, bufChg % 1 !== 0)}</span> /{' '}
+                                  <span className="text-emerald-700">{formatINR(bufPaid, bufPaid % 1 !== 0)}</span> /{' '}
+                                  <span className={bufDue > 0 ? 'text-amber-800 font-bold' : 'text-emerald-700'}>
+                                    {formatINR(bufDue, bufDue % 1 !== 0)}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2.5 text-right text-[11px] whitespace-nowrap">
+                                  <span className="text-stone-600">{extDays}d</span> ·{' '}
+                                  <span className="text-[#24160c]">{formatINR(extChg, extChg % 1 !== 0)}</span> /{' '}
+                                  <span className="text-emerald-700">{formatINR(extPaid, extPaid % 1 !== 0)}</span> /{' '}
+                                  <span className={extDue > 0 ? 'text-amber-800 font-bold' : 'text-emerald-700'}>
+                                    {formatINR(extDue, extDue % 1 !== 0)}
+                                  </span>
+                                </td>
+                                <td className="px-3 py-2.5 text-right text-emerald-700 font-semibold whitespace-nowrap">
+                                  {formatINR(scafTotalReceived, scafTotalReceived % 1 !== 0)}
+                                </td>
+                                <td
+                                  className={`px-3 py-2.5 text-right font-bold whitespace-nowrap ${
+                                    scafTotalOverdue > 0 ? 'text-orange-700' : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {formatINR(scafTotalOverdue, scafTotalOverdue % 1 !== 0)}
+                                </td>
+                                <td className="px-3 py-2.5 text-right font-sans whitespace-nowrap">
+                                  {bal > 0 ? (
+                                    <button
+                                      type="button"
+                                      onClick={() => handleOpenPaymentModal(item.id)}
+                                      className="text-[11px] font-bold text-[#714f36] hover:underline cursor-pointer"
+                                    >
+                                      + Pay
+                                    </button>
+                                  ) : (
+                                    <span className="text-[10px] font-semibold text-emerald-700">Settled</span>
+                                  )}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pt-1 text-xs">
+                      <div className="p-2.5 bg-[#fbf9f5] border border-[#e8decb] rounded-md">
+                        <div className="text-[10px] text-stone-500">Scaffolding Total</div>
+                        <div className="font-mono font-bold text-[#24160c] mt-0.5">{formatINR(fin.totalScaffoldingAmount, fin.totalScaffoldingAmount % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-[#faf6ee] border border-[#d6c7b2] rounded-md">
+                        <div className="text-[10px] text-[#59371d] font-bold">Total Agreed</div>
+                        <div className="font-mono font-bold text-[#24160c] mt-0.5">{formatINR(fin.totalAgreedAmount, fin.totalAgreedAmount % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-emerald-50/60 border border-emerald-200 rounded-md">
+                        <div className="text-[10px] text-emerald-800 font-bold">Total Received</div>
+                        <div className="font-mono font-bold text-emerald-800 mt-0.5">{formatINR(fin.totalReceived, fin.totalReceived % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-amber-50/70 border border-amber-200 rounded-md">
+                        <div className="text-[10px] text-amber-900 font-bold">Total Outstanding</div>
+                        <div className="font-mono font-bold text-amber-900 mt-0.5">{formatINR(fin.totalBalance, fin.totalBalance % 1 !== 0)}</div>
+                      </div>
+                    </div>
+
+                    {/* Buffer & Extra Rental Financial Totals */}
+                    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-xs">
+                      <div className="p-2.5 bg-[#fbf9f5] border border-[#e8decb] rounded-md">
+                        <div className="text-[10px] text-stone-500">Total Buffer Charges</div>
+                        <div className="font-mono font-bold text-[#24160c] mt-0.5">{formatINR(fin.bufferChargesTotal, fin.bufferChargesTotal % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-emerald-50/40 border border-emerald-200 rounded-md">
+                        <div className="text-[10px] text-emerald-800">Total Buffer Received</div>
+                        <div className="font-mono font-bold text-emerald-700 mt-0.5">{formatINR(fin.bufferPaidTotal, fin.bufferPaidTotal % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-amber-50/40 border border-amber-200 rounded-md">
+                        <div className="text-[10px] text-amber-900">Total Buffer Outstanding</div>
+                        <div className="font-mono font-bold text-amber-800 mt-0.5">{formatINR(fin.bufferBalanceTotal, fin.bufferBalanceTotal % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-[#fbf9f5] border border-[#e8decb] rounded-md">
+                        <div className="text-[10px] text-stone-500">Total Extra Rental Charges</div>
+                        <div className="font-mono font-bold text-[#24160c] mt-0.5">{formatINR(fin.extensionChargesTotal, fin.extensionChargesTotal % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-emerald-50/40 border border-emerald-200 rounded-md">
+                        <div className="text-[10px] text-emerald-800">Total Extra Rental Received</div>
+                        <div className="font-mono font-bold text-emerald-700 mt-0.5">{formatINR(fin.extensionPaidTotal, fin.extensionPaidTotal % 1 !== 0)}</div>
+                      </div>
+                      <div className="p-2.5 bg-amber-50/40 border border-amber-200 rounded-md">
+                        <div className="text-[10px] text-amber-900">Total Extra Rental Outstanding</div>
+                        <div className="font-mono font-bold text-amber-800 mt-0.5">{formatINR(fin.extensionBalanceTotal, fin.extensionBalanceTotal % 1 !== 0)}</div>
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {/* PROJECT AUDIT (Replaces Payment History & Collection; no Add Payment button) */}
+                <ProjectAuditTimeline
+                  projectId={project.id}
+                  refreshKey={`${project.updatedAt || ''}-${payments.length}-${(project.bufferHistory || []).length}-${(project.rentalExtensionHistory || []).length}`}
+                />
+              </div>
+            );
+          })()}
         </div>
       )}
 
@@ -2080,666 +2643,398 @@ export default function ProjectWorkspacePage({
         </div>
       )}
 
-      {/* BUFFER PERIOD MODAL */}
-      {bufferModalOpen && project && (() => {
-        const currentRemovalDateStr =
-          toDateOnlyString(effectiveRemovalDate) || toDateOnlyString(new Date());
-        const numericBufferDays = Number(bufferDaysInput);
-        const isValidBufferDays =
-          bufferDaysInput.trim() !== '' &&
-          Number.isInteger(numericBufferDays) &&
-          numericBufferDays >= 1;
-        const calculatedNewRemovalDate = isValidBufferDays
-          ? (bufferEndDateInput || calculateExtendedRemovalDate(currentRemovalDateStr, numericBufferDays, 'DAYS'))
-          : currentRemovalDateStr;
-        const previewRemaining = getRemainingDaysInfo(calculatedNewRemovalDate, 'BUFFER_PERIOD');
+      {/* BUFFER PERIOD MODAL (Progressive Scaffolding-Wise UI) */}
+      {project && (
+        <ScaffoldingRentalActionModal
+          mode="BUFFER"
+          isOpen={bufferModalOpen}
+          project={project}
+          actorId={currentUser?.id || 'usr-admin-01'}
+          actorName={currentUser?.fullName || 'Admin'}
+          onClose={() => setBufferModalOpen(false)}
+          onSuccess={async (updated, bannerText) => {
+            if (updated) setProject((prev: any) => ({ ...prev, ...updated }));
+            await fetchProjectDetails();
+            setRentalBanner({ type: 'success', text: bannerText });
+          }}
+        />
+      )}
 
-        const handleBufferDaysChange = (val: string) => {
-          setBufferDaysInput(val);
-          setBufferError(null);
-          const n = Number(val);
-          if (val.trim() !== '' && Number.isInteger(n) && n >= 1) {
-            setBufferEndDateInput(calculateExtendedRemovalDate(currentRemovalDateStr, n, 'DAYS'));
-          }
-        };
+      {/* EXTEND RENTAL MODAL (Progressive Scaffolding-Wise UI) */}
+      {project && (
+        <ScaffoldingRentalActionModal
+          mode="EXTEND"
+          isOpen={extendModalOpen}
+          project={project}
+          actorId={currentUser?.id || 'usr-admin-01'}
+          actorName={currentUser?.fullName || 'Admin'}
+          onClose={() => setExtendModalOpen(false)}
+          onSuccess={async (updated, bannerText) => {
+            if (updated) setProject((prev: any) => ({ ...prev, ...updated }));
+            await fetchProjectDetails();
+            setRentalBanner({ type: 'success', text: bannerText });
+          }}
+        />
+      )}
 
-        const handleBufferEndDateChange = (dateStr: string) => {
-          setBufferEndDateInput(dateStr);
-          setBufferError(null);
-          if (dateStr) {
-            const prevD = new Date(currentRemovalDateStr + 'T00:00:00Z');
-            const nextD = new Date(dateStr + 'T00:00:00Z');
-            const diff = Math.round((nextD.getTime() - prevD.getTime()) / (1000 * 60 * 60 * 24));
-            if (!isNaN(diff) && diff >= 1) {
-              setBufferDaysInput(String(diff));
-            } else {
-              setBufferDaysInput('0');
-            }
-          }
-        };
+      {/* SCAFFOLDING-WISE DISMANTLING MODAL (2-Step Selection + Settlement) */}
+      {project && (
+        <ScaffoldingDismantleModal
+          isOpen={scaffoldingDismantleModalOpen}
+          project={project}
+          actorId={currentUser?.id || 'usr-admin-01'}
+          actorName={currentUser?.fullName || 'Admin'}
+          onClose={() => setScaffoldingDismantleModalOpen(false)}
+          onSuccess={async (updated, bannerText) => {
+            if (updated) setProject((prev: any) => ({ ...prev, ...updated }));
+            await fetchProjectDetails();
+            setRentalBanner({ type: 'success', text: bannerText });
+          }}
+        />
+      )}
 
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#140b06]/70 backdrop-blur-xs animate-in fade-in duration-150">
-            <div
-              className="fixed inset-0"
-              onClick={() => !bufferSubmitting && setBufferModalOpen(false)}
-            />
-            <form
-              onSubmit={handleConfirmBufferPeriod}
-              className="relative z-10 w-full max-w-xl bg-white rounded-xl shadow-2xl border border-[#d6c7b2] overflow-hidden text-stone-800 max-h-[92vh] flex flex-col"
-            >
-              {/* Modal Header */}
-              <div className="bg-[#24160c] px-5 py-4 text-white flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-md bg-[#382315] border border-[#523622] flex items-center justify-center text-[#c79e7c]">
-                    <Clock className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-white">Buffer Period Selection</h3>
-                    <p className="text-[11px] font-mono text-[#c79e7c]">
-                      {project.projectCode} · {project.customerName}
-                    </p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={bufferSubmitting}
-                  onClick={() => setBufferModalOpen(false)}
-                  className="p-1 text-stone-300 hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
+      {/* ADD SCAFFOLDING PAYMENT MODAL */}
+      {paymentModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0" onClick={() => !submittingPayment && setPaymentModalOpen(false)} />
+          <form
+            onSubmit={handleSubmitPayment}
+            className="relative z-10 w-full max-w-lg bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs"
+          >
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">Record Scaffolding Payment</h3>
+                <p className="text-[11px] font-mono text-[#c79e7c]">
+                  {project.projectCode} · {project.customerName}
+                </p>
               </div>
+              <button
+                type="button"
+                disabled={submittingPayment}
+                onClick={() => setPaymentModalOpen(false)}
+                className="p-1 text-stone-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
 
-              {/* Modal Body */}
-              <div className="p-5 space-y-4 overflow-y-auto text-xs bg-[#fbf9f5]/50">
-                {bufferError && (
-                  <div className="p-3 bg-rose-50 border border-rose-300 rounded-md text-rose-800 font-semibold flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>{bufferError}</span>
-                  </div>
-                )}
-
-                {/* 1. Current Removal Date */}
-                <div className="p-3.5 bg-white rounded-lg border border-[#e5dac8] shadow-2xs">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold text-stone-500 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#8f6541]" />
-                      <span>Current Removal Date</span>
-                    </span>
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-[#faf6ee] text-[#714f36] border border-[#ebdcc9]">
-                      Existing Project Date
-                    </span>
-                  </div>
-                  <div className="font-mono font-bold text-base text-[#24160c] mt-1.5">
-                    {formatLongDate(currentRemovalDateStr)}
-                  </div>
-                  {project.originalRemovalDate && toDateOnlyString(project.originalRemovalDate) !== currentRemovalDateStr && (
-                    <div className="text-[11px] text-[#8c5e39] mt-0.5">
-                      Original Contract Removal Date: {formatLongDate(project.originalRemovalDate)}
-                    </div>
-                  )}
+            <div className="p-5 space-y-3.5">
+              {paymentError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold">
+                  {paymentError}
                 </div>
+              )}
 
-                {/* 2. Buffer Period Payment Status */}
-                <div className="p-3.5 bg-white rounded-lg border border-[#e5dac8] shadow-2xs space-y-2">
-                  <label className="block font-semibold text-[#4d301c]">
-                    Buffer Period Payment Status <span className="text-rose-600">*</span>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Payment Against Scaffolding <span className="text-rose-600">*</span>
                   </label>
-                  <div
-                    role="group"
-                    aria-label="Buffer Period Payment Status"
-                    className="grid grid-cols-2 gap-1.5 p-1 bg-[#f4ece1] border border-[#d6c7b2] rounded-md"
+                  <select
+                    value={paymentScaffoldingId}
+                    onChange={(e) => {
+                      setPaymentScaffoldingId(e.target.value);
+                      setPaymentError(null);
+                    }}
+                    disabled={submittingPayment}
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
                   >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBufferPaymentStatus('UNPAID');
-                        setBufferError(null);
-                      }}
-                      className={`py-2 px-3 rounded text-xs font-bold transition cursor-pointer ${
-                        bufferPaymentStatus === 'UNPAID'
-                          ? 'bg-[#24160c] text-white shadow-2xs'
-                          : 'text-[#59371d] hover:bg-[#ebdcc9]'
-                      }`}
-                    >
-                      Unpaid
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setBufferPaymentStatus('PAID');
-                        setBufferError(null);
-                      }}
-                      className={`py-2 px-3 rounded text-xs font-bold transition cursor-pointer ${
-                        bufferPaymentStatus === 'PAID'
-                          ? 'bg-[#24160c] text-[#c79e7c] shadow-2xs'
-                          : 'text-[#59371d] hover:bg-[#ebdcc9]'
-                      }`}
-                    >
-                      Paid
-                    </button>
-                  </div>
-                </div>
-
-                {/* 3. Buffer Period (Days) & End Date Selection */}
-                <div className="p-3.5 bg-white rounded-lg border border-[#e5dac8] shadow-2xs space-y-3">
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <div>
-                      <label className="block font-semibold text-[#4d301c] mb-1">
-                        Buffer Period (Days) <span className="text-rose-600">*</span>
-                      </label>
-                      <div className="relative">
-                        <Clock className="w-3.5 h-3.5 text-[#9c826e] absolute left-3 top-1/2 -translate-y-1/2" />
-                        <input
-                          type="number"
-                          min="1"
-                          step="1"
-                          required
-                          value={bufferDaysInput}
-                          onChange={(e) => handleBufferDaysChange(e.target.value)}
-                          placeholder="e.g. 3, 5, 7"
-                          className="w-full pl-8 pr-12 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] font-mono font-bold text-xs focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                        />
-                        <span className="absolute right-3 top-1/2 -translate-y-1/2 text-[11px] font-semibold text-stone-500 font-mono">
-                          Days
-                        </span>
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-[#4d301c] mb-1">
-                        Buffer Period End Date <span className="text-rose-600">*</span>
-                      </label>
-                      <input
-                        type="date"
-                        required
-                        min={calculateExtendedRemovalDate(currentRemovalDateStr, 1, 'DAYS')}
-                        value={bufferEndDateInput}
-                        onChange={(e) => handleBufferEndDateChange(e.target.value)}
-                        className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] font-mono font-bold text-xs focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  {/* Quick Select Buttons */}
-                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                    <span className="text-[10px] uppercase font-semibold text-stone-500 mr-1">Quick Select:</span>
-                    {[2, 3, 5, 7, 10, 15].map((d) => (
-                      <button
-                        key={d}
-                        type="button"
-                        onClick={() => handleBufferDaysChange(String(d))}
-                        className={`px-2.5 py-0.5 rounded text-[11px] font-mono font-bold transition cursor-pointer ${
-                          Number(bufferDaysInput) === d
-                            ? 'bg-[#24160c] text-white shadow-2xs'
-                            : 'bg-[#faf6ee] text-[#714f36] border border-[#d6c7b2] hover:bg-[#ebdcc9]'
-                        }`}
-                      >
-                        +{d} Days
-                      </button>
-                    ))}
-                  </div>
-                </div>
-
-                {/* 4. Buffer Period Financial Details (Shown ONLY when Paid is selected) */}
-                {bufferPaymentStatus === 'PAID' && (
-                  <div className="p-3.5 bg-[#fbf7f0] rounded-lg border border-[#d6b692] space-y-3">
-                    <div className="flex items-center justify-between border-b border-[#ebdcc9] pb-2">
-                      <span className="font-bold text-[#24160c] uppercase tracking-wider text-[11px]">
-                        Buffer Period Financial Details
-                      </span>
-                      <span className="text-[10px] text-[#714f36] font-mono">
-                        Balance = Total − Received
-                      </span>
-                    </div>
-
-                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                      <div>
-                        <label className="block font-semibold text-[#4d301c] mb-1 whitespace-nowrap">
-                          Total Agreed Price
-                        </label>
-                        <div className="relative">
-                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 font-mono font-semibold">₹</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={bufferTotalAgreedInput}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setBufferTotalAgreedInput(val);
-                              const t = Number(val) || 0;
-                              const r = Number(bufferPaymentReceivedInput) || 0;
-                              setBufferBalanceInput(String(Math.round((t - r) * 100) / 100));
-                              setBufferError(null);
-                            }}
-                            className="w-full pl-6 pr-2.5 py-2 bg-white border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-[#4d301c] mb-1 whitespace-nowrap">
-                          Payment Received
-                        </label>
-                        <div className="relative">
-                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600/70 font-mono font-semibold">₹</span>
-                          <input
-                            type="number"
-                            min="0"
-                            step="any"
-                            value={bufferPaymentReceivedInput}
-                            onChange={(e) => {
-                              const val = e.target.value;
-                              setBufferPaymentReceivedInput(val);
-                              const t = Number(bufferTotalAgreedInput) || 0;
-                              const r = Number(val) || 0;
-                              setBufferBalanceInput(String(Math.round((t - r) * 100) / 100));
-                              setBufferError(null);
-                            }}
-                            className="w-full pl-6 pr-2.5 py-2 bg-white border border-[#d6c7b2] rounded-md font-mono font-bold text-emerald-700 focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-
-                      <div>
-                        <label className="block font-semibold text-[#4d301c] mb-1 whitespace-nowrap">
-                          Balance Amount
-                        </label>
-                        <div className="relative">
-                          <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-amber-700/70 font-mono font-semibold">₹</span>
-                          <input
-                            type="number"
-                            step="any"
-                            value={bufferBalanceInput}
-                            onChange={(e) => setBufferBalanceInput(e.target.value)}
-                            className="w-full pl-6 pr-2.5 py-2 bg-white border border-[#d6c7b2] rounded-md font-mono font-bold text-amber-800 focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                          />
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* 5. New Removal / Expiry Date Preview */}
-                <div
-                  className={`p-3.5 rounded-lg border transition-all ${
-                    isValidBufferDays
-                      ? 'bg-amber-50/70 border-amber-300'
-                      : 'bg-rose-50/70 border-rose-300'
-                  }`}
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11px] uppercase tracking-wider font-semibold text-amber-900 flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-amber-700" />
-                      <span>New Removal / Expiry Date</span>
-                    </span>
-                    {isValidBufferDays && (
-                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 font-mono">
-                        +{numericBufferDays} {numericBufferDays === 1 ? 'Day' : 'Days'}
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="font-mono font-bold text-base text-amber-950 mt-1.5">
-                    {isValidBufferDays ? formatLongDate(calculatedNewRemovalDate) : '—'}
-                  </div>
-
-                  <div className="text-[11px] text-amber-900/90 mt-1 flex flex-wrap items-center justify-between gap-1">
-                    <span>
-                      {isValidBufferDays
-                        ? `${formatLongDate(currentRemovalDateStr)} + ${numericBufferDays} Days = ${formatLongDate(calculatedNewRemovalDate)}`
-                        : 'Select a valid buffer end date after the current removal date'}
-                    </span>
-                    {isValidBufferDays && (
-                      <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border ${previewRemaining.badgeClass}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${previewRemaining.dotClass}`} />
-                        <span>{previewRemaining.label}</span>
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                {/* Optional Reason / Remarks */}
-                <div>
-                  <label className="block font-semibold text-[#4d301c] mb-1">
-                    Buffer Reason / Activity Note (Optional)
-                  </label>
-                  <input
-                    type="text"
-                    value={bufferReason}
-                    onChange={(e) => setBufferReason(e.target.value)}
-                    placeholder="e.g. Additional grace window granted for dismantling"
-                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] text-xs focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                  />
-                </div>
-              </div>
-
-              {/* Modal Actions */}
-              <div className="bg-white border-t border-[#e5dac8] px-5 py-3.5 flex items-center justify-end gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={bufferSubmitting}
-                  onClick={() => setBufferModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-700 bg-white hover:bg-[#faf6ee] border border-[#d6c7b2] rounded-md transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={bufferSubmitting || !isValidBufferDays}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-[#c79e7c] bg-[#24160c] hover:bg-[#382315] border border-[#19100a] rounded-md shadow-xs transition disabled:opacity-50 cursor-pointer"
-                >
-                  {bufferSubmitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>{bufferSubmitting ? 'Confirming...' : 'Confirm Buffer Period'}</span>
-                </button>
-              </div>
-            </form>
-          </div>
-        );
-      })()}
-
-      {/* EXTEND RENTAL MODAL */}
-      {extendModalOpen && project && (() => {
-        const numericDuration = Number(extendValueInput);
-        const isValidDuration =
-          extendValueInput.trim() !== '' &&
-          Number.isInteger(numericDuration) &&
-          numericDuration >= 1;
-
-        const projTotalNum = Number(extendProjTotalInput);
-        const projReceivedNum = Number(extendProjReceivedInput);
-        const projBalanceNum = Number(extendProjBalanceInput);
-        const isValidFinancials =
-          extendProjTotalInput.trim() !== '' &&
-          extendProjReceivedInput.trim() !== '' &&
-          extendProjBalanceInput.trim() !== '' &&
-          !isNaN(projTotalNum) &&
-          projTotalNum >= 0 &&
-          !isNaN(projReceivedNum) &&
-          projReceivedNum >= 0 &&
-          !isNaN(projBalanceNum) &&
-          projBalanceNum >= 0;
-
-        const baseDateForPreview = toDateOnlyString(effectiveRemovalDate) || toDateOnlyString(new Date());
-        const previewNewRemovalDate = isValidDuration
-          ? calculateExtendedRemovalDate(baseDateForPreview, numericDuration, extendType)
-          : baseDateForPreview;
-        const previewDuration = calculateRentalDurationBreakdown(installDate, previewNewRemovalDate);
-        const previewRemaining = getRemainingDaysInfo(previewNewRemovalDate, 'EXTENDED');
-
-        return (
-          <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#140b06]/70 backdrop-blur-xs">
-            <div
-              className="fixed inset-0"
-              onClick={() => !extendSubmitting && setExtendModalOpen(false)}
-            />
-            <form
-              onSubmit={handleConfirmExtension}
-              className="relative z-10 w-full max-w-xl bg-white rounded-xl shadow-2xl border border-[#d6c7b2] overflow-hidden text-stone-800 max-h-[92vh] flex flex-col"
-            >
-              {/* Modal Header */}
-              <div className="bg-[#24160c] px-5 py-4 text-white flex items-center justify-between shrink-0">
-                <div className="flex items-center gap-2.5">
-                  <div className="w-8 h-8 rounded-md bg-[#382315] border border-[#523622] flex items-center justify-center text-[#c79e7c]">
-                    <Repeat className="w-4 h-4" />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold text-white">Extend Rental Period</h3>
-                    <p className="text-[11px] font-mono text-[#c79e7c]">{project.projectCode} · {project.customerName}</p>
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  disabled={extendSubmitting}
-                  onClick={() => setExtendModalOpen(false)}
-                  className="p-1 text-stone-300 hover:text-white cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-              </div>
-
-              <div className="p-5 space-y-4 overflow-y-auto text-xs bg-[#fbf9f5]/50">
-                {extendError && (
-                  <div className="p-3 bg-rose-50 border border-rose-300 rounded-md text-rose-800 font-semibold flex items-center gap-2">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-                    <span>{extendError}</span>
-                  </div>
-                )}
-
-                {/* Read-Only Current Dates */}
-                <div className="grid grid-cols-2 gap-3 p-3.5 bg-[#fbf9f5] rounded-lg border border-[#e5dac8]">
-                  <div>
-                    <span className="text-[10px] uppercase tracking-wider font-semibold text-stone-500 block">
-                      Current Removal Date
-                    </span>
-                    <span className="font-mono font-bold text-sm text-[#24160c] mt-0.5 block">
-                      {formatDate(baseDateForPreview)}
-                    </span>
-                  </div>
-                  <div>
-                    <span className="text-[10px] uppercase tracking-wider font-semibold text-stone-500 block">
-                      Current Rental Duration
-                    </span>
-                    <span className="font-mono font-bold text-sm text-[#714f36] mt-0.5 block">
-                      {effectiveDuration.display || '—'}
-                    </span>
-                  </div>
-                </div>
-
-                {/* Extension Controls */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  <div>
-                    <label className="block font-semibold text-[#4d301c] mb-1">
-                      Extension Type <span className="text-rose-600">*</span>
-                    </label>
-                    <div className="grid grid-cols-2 gap-1.5 p-1 bg-[#f7f2eb] border border-[#d6c7b2] rounded-md">
-                      {(['DAYS', 'MONTHS'] as const).map((unit) => (
-                        <button
-                          key={unit}
-                          type="button"
-                          disabled={extendSubmitting}
-                          onClick={() => {
-                            setExtendType(unit);
-                            setExtendError(null);
-                          }}
-                          className={`py-1.5 rounded text-xs font-bold transition cursor-pointer ${extendType === unit
-                              ? 'bg-[#24160c] text-[#c79e7c] shadow-2xs'
-                              : 'text-[#714f36] hover:bg-[#ebdcc9]/60'
-                            }`}
-                        >
-                          {unit === 'DAYS' ? 'Days' : 'Months'}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div>
-                    <label className="block font-semibold text-[#4d301c] mb-1">
-                      Additional Duration ({extendType === 'DAYS' ? 'Days' : 'Months'}) <span className="text-rose-600">*</span>
-                    </label>
-                    <input
-                      type="number"
-                      min={1}
-                      step={1}
-                      required
-                      disabled={extendSubmitting}
-                      value={extendValueInput}
-                      onChange={(e) => {
-                        setExtendValueInput(e.target.value);
-                        setExtendError(null);
-                      }}
-                      placeholder={extendType === 'DAYS' ? 'e.g. 15' : 'e.g. 2'}
-                      className="w-full px-3 py-2 bg-white border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                    />
-                  </div>
-                </div>
-
-                {/* Mandatory Extension Payment Details */}
-                <div className="p-3.5 bg-[#fbf7f0] rounded-lg border border-[#d6b692] space-y-3.5">
-                  <div className="flex items-center justify-between border-b border-[#ebdcc9] pb-2">
-                    <span className="font-bold text-[#24160c] uppercase tracking-wider text-[11px]">
-                      Extension Charges & Payment (Mandatory)
-                    </span>
-                    <span className="text-[10px] text-[#714f36] font-mono">
-                      Balance = Total − Received
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
-                    <div>
-                      <label className="block font-semibold text-[#4d301c] mb-1 whitespace-nowrap">
-                        Total Agreed Price
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-stone-400 font-mono font-semibold">₹</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          required
-                          disabled={extendSubmitting}
-                          value={extendProjTotalInput}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setExtendProjTotalInput(val);
-                            const t = Number(val) || 0;
-                            const r = Number(extendProjReceivedInput) || 0;
-                            setExtendProjBalanceInput(String(Math.round((t - r) * 100) / 100));
-                            setExtendError(null);
-                          }}
-                          className="w-full pl-6 pr-2.5 py-2 bg-white border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-[#4d301c] mb-1 whitespace-nowrap">
-                        Total Payment Received
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-emerald-600/70 font-mono font-semibold">₹</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          required
-                          disabled={extendSubmitting}
-                          value={extendProjReceivedInput}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setExtendProjReceivedInput(val);
-                            const t = Number(extendProjTotalInput) || 0;
-                            const r = Number(val) || 0;
-                            setExtendProjBalanceInput(String(Math.round((t - r) * 100) / 100));
-                            setExtendError(null);
-                          }}
-                          className="w-full pl-6 pr-2.5 py-2 bg-white border border-[#d6c7b2] rounded-md font-mono font-bold text-emerald-700 focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-
-                    <div>
-                      <label className="block font-semibold text-[#4d301c] mb-1 whitespace-nowrap">
-                        Balance Amount
-                      </label>
-                      <div className="relative">
-                        <span className="absolute left-2.5 top-1/2 -translate-y-1/2 text-amber-700/70 font-mono font-semibold">₹</span>
-                        <input
-                          type="number"
-                          min="0"
-                          step="any"
-                          required
-                          disabled={extendSubmitting}
-                          value={extendProjBalanceInput}
-                          onChange={(e) => {
-                            setExtendProjBalanceInput(e.target.value);
-                            setExtendError(null);
-                          }}
-                          className="w-full pl-6 pr-2.5 py-2 bg-white border border-[#d6c7b2] rounded-md font-mono font-bold text-amber-800 focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
-                        />
-                      </div>
-                    </div>
-                  </div>
+                    <option value="ALL_SCAFFOLDING">
+                      Common Payment – All Scaffolding (Bal:{' '}
+                      {formatINR(
+                        (project.scaffoldingItems || []).reduce(
+                          (s: number, it: any) =>
+                            s + Math.max(0, Math.round(((Number(it.amount) || 0) - (Number(it.receivedAmount) || 0)) * 100) / 100),
+                          0
+                        ),
+                        false
+                      )}
+                      )
+                    </option>
+                    {(project.scaffoldingItems || []).map((item: any) => {
+                      const rem = Math.max(0, Math.round(((Number(item.amount) || 0) - (Number(item.receivedAmount) || 0)) * 100) / 100);
+                      return (
+                        <option key={item.id} value={item.id}>
+                          {item.label} (Bal: {formatINR(rem, rem % 1 !== 0)})
+                        </option>
+                      );
+                    })}
+                  </select>
                 </div>
 
                 <div>
                   <label className="block font-semibold text-[#4d301c] mb-1">
-                    Extension Reason / Notes (Optional)
+                    Payment Date <span className="text-rose-600">*</span>
                   </label>
                   <input
-                    type="text"
-                    disabled={extendSubmitting}
-                    value={extendReason}
-                    onChange={(e) => setExtendReason(e.target.value)}
-                    placeholder="e.g. Site work extended per client request"
-                    className="w-full px-3 py-2 bg-white border border-[#d6c7b2] rounded-md text-[#24160c] focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+                    type="date"
+                    required
+                    disabled={submittingPayment}
+                    value={paymentDateInput}
+                    onChange={(e) => setPaymentDateInput(e.target.value)}
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Payment Amount (₹) <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    disabled={submittingPayment}
+                    value={paymentAmountInput}
+                    onChange={(e) => setPaymentAmountInput(e.target.value)}
+                    placeholder="e.g. 300"
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
                   />
                 </div>
 
-                {/* Live Calculated Preview */}
-                <div className="p-3.5 bg-[#f7f2eb] rounded-lg border border-[#d6c7b2] space-y-2.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-[#714f36]">
-                    Calculated Extension Summary
-                  </div>
-                  <div className="flex items-center justify-between border-b border-[#e5dac8] pb-2">
-                    <span className="text-stone-600">New Removal Date</span>
-                    <span className="font-mono font-bold text-sm text-[#24160c]">
-                      {isValidDuration ? formatDate(previewNewRemovalDate) : '—'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between border-b border-[#e5dac8] pb-2">
-                    <span className="text-stone-600">Updated Total Rental Duration</span>
-                    <span className="font-mono font-bold text-[#714f36]">
-                      {isValidDuration ? (previewDuration.display || '—') : '—'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between">
-                    <span className="text-stone-600">Updated Remaining Days</span>
-                    {isValidDuration ? (
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded border text-[11px] font-bold ${previewRemaining.badgeClass}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full ${previewRemaining.dotClass}`} />
-                        <span>{previewRemaining.label}</span>
-                      </span>
-                    ) : (
-                      <span className="text-stone-400">—</span>
-                    )}
-                  </div>
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Payment Mode <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    value={paymentModeInput}
+                    onChange={(e) => setPaymentModeInput(e.target.value as any)}
+                    disabled={submittingPayment}
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="CHEQUE">Cheque</option>
+                    <option value="OTHER">Other</option>
+                  </select>
                 </div>
               </div>
 
-              {/* Modal Actions */}
-              <div className="bg-white border-t border-[#e5dac8] px-5 py-3.5 flex items-center justify-end gap-2.5 shrink-0">
-                <button
-                  type="button"
-                  disabled={extendSubmitting}
-                  onClick={() => setExtendModalOpen(false)}
-                  className="px-4 py-2 text-xs font-semibold text-stone-700 bg-white hover:bg-[#faf6ee] border border-[#d6c7b2] rounded-md transition cursor-pointer"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={extendSubmitting || !isValidDuration || !isValidFinancials}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-[#c79e7c] bg-[#24160c] hover:bg-[#382315] border border-[#19100a] rounded-md shadow-xs transition disabled:opacity-50 cursor-pointer"
-                >
-                  {extendSubmitting ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                  ) : (
-                    <CheckCircle2 className="w-3.5 h-3.5" />
-                  )}
-                  <span>{extendSubmitting ? 'Confirming...' : 'Confirm Extension'}</span>
-                </button>
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Transaction Reference (Optional)
+                </label>
+                <input
+                  type="text"
+                  disabled={submittingPayment}
+                  value={paymentReferenceInput}
+                  onChange={(e) => setPaymentReferenceInput(e.target.value)}
+                  placeholder="UPI ID, UTR, or Cheque No."
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                />
               </div>
-            </form>
-          </div>
-        );
-      })()}
+
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Payment Remarks (Optional)
+                </label>
+                <input
+                  type="text"
+                  disabled={submittingPayment}
+                  value={paymentRemarksInput}
+                  onChange={(e) => setPaymentRemarksInput(e.target.value)}
+                  placeholder="e.g. First partial payment"
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                />
+              </div>
+
+              {/* Common Payment Allocation Preview */}
+              {paymentScaffoldingId === 'ALL_SCAFFOLDING' && (() => {
+                const enteredAmt = Math.max(0, Number(paymentAmountInput) || 0);
+                const preview = computeCommonScaffoldingAllocation(
+                  project.scaffoldingItems || [],
+                  enteredAmt
+                );
+                return (
+                  <div className="p-3 bg-[#fbf7f0] border border-[#d6c7b2] rounded-lg space-y-2">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-[#24160c] text-[11px] uppercase tracking-wider">
+                        Common Payment Allocation Preview
+                      </span>
+                      <span className="text-[11px] font-mono text-[#714f36]">
+                        Max Collectible: <strong>{formatINR(preview.totalEligibleBalance, preview.totalEligibleBalance % 1 !== 0)}</strong>
+                      </span>
+                    </div>
+
+                    {preview.exceedsMax && (
+                      <div className="p-2 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold text-[11px]">
+                        Entered amount exceeds combined scaffolding outstanding ({formatINR(preview.totalEligibleBalance, preview.totalEligibleBalance % 1 !== 0)}).
+                      </div>
+                    )}
+
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-[11px] border border-[#e5dac8] rounded overflow-hidden">
+                        <thead className="bg-[#f4ece1] text-[#4d301c]">
+                          <tr>
+                            <th className="px-2.5 py-1.5 text-left">Scaffolding</th>
+                            <th className="px-2.5 py-1.5 text-right">Current Bal</th>
+                            <th className="px-2.5 py-1.5 text-right">Allocation</th>
+                            <th className="px-2.5 py-1.5 text-right">New Bal</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#ede3d4] bg-white font-mono">
+                          {preview.allocations.map((row) => (
+                            <tr key={row.scaffoldingId} className={row.currentBalance === 0 ? 'opacity-50' : ''}>
+                              <td className="px-2.5 py-1 font-sans font-semibold text-[#24160c]">{row.scaffoldingLabel}</td>
+                              <td className="px-2.5 py-1 text-right text-stone-600">{formatINR(row.currentBalance, row.currentBalance % 1 !== 0)}</td>
+                              <td className="px-2.5 py-1 text-right font-bold text-emerald-700">{formatINR(row.allocatedAmount, row.allocatedAmount % 1 !== 0)}</td>
+                              <td className="px-2.5 py-1 text-right font-bold text-[#24160c]">{formatINR(row.newBalance, row.newBalance % 1 !== 0)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono pt-1">
+                      <span>Customer Paid: <strong>{formatINR(enteredAmt, enteredAmt % 1 !== 0)}</strong></span>
+                      <span>Total Allocated: <strong className="text-emerald-700">{formatINR(preview.totalAllocated, preview.totalAllocated % 1 !== 0)}</strong></span>
+                      <span>Remaining: <strong className="text-amber-800">{formatINR(preview.remainingOutstanding, preview.remainingOutstanding % 1 !== 0)}</strong></span>
+                    </div>
+                  </div>
+                );
+              })()}
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={submittingPayment}
+                onClick={() => setPaymentModalOpen(false)}
+                className="px-4 py-1.5 bg-white border border-[#d6c7b2] rounded-md font-semibold text-stone-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingPayment}
+                className="px-4 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {submittingPayment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{submittingPayment ? 'Saving...' : 'Save Payment'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* UNDO / REOPEN CLOSED PROJECT MODAL */}
+      {reopenModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0" onClick={() => !reopening && setReopenModalOpen(false)} />
+          <form
+            onSubmit={handleConfirmReopenProject}
+            className="relative z-10 w-full max-w-lg bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs"
+          >
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 text-[#c79e7c]" />
+                <div>
+                  <h3 className="text-sm font-bold">Reopen Closed Project?</h3>
+                  <p className="text-[11px] font-mono text-[#c79e7c]">
+                    {project.projectCode} · {project.customerName}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={reopening}
+                onClick={() => setReopenModalOpen(false)}
+                className="p-1 text-stone-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5">
+              <div className="p-3 bg-[#fbf7f0] border border-[#e5dac8] rounded-md text-[#24160c] leading-relaxed">
+                This project has already been marked as completed/closed. Reopening it will restore the project to an active state and allow authorized users to make further changes, including editing associated Challans.
+              </div>
+
+              {reopenError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold">
+                  {reopenError}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Reason for Reopening (Optional)
+                </label>
+                <select
+                  value={reopenReasonPreset}
+                  onChange={(e) => setReopenReasonPreset(e.target.value)}
+                  disabled={reopening}
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-medium text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                >
+                  <option value="Incorrect dismantling completion">Incorrect dismantling completion</option>
+                  <option value="Challan correction required">Challan correction required</option>
+                  <option value="Material entry correction">Material entry correction</option>
+                  <option value="Financial correction">Financial correction</option>
+                  <option value="Other">Other</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Remarks (Optional)
+                </label>
+                <input
+                  type="text"
+                  disabled={reopening}
+                  value={reopenReasonNotes}
+                  onChange={(e) => setReopenReasonNotes(e.target.value)}
+                  placeholder="Optional details for audit history..."
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                />
+              </div>
+
+              {reopenNeedsStatusSelect && (
+                <div>
+                  <label className="block font-semibold text-rose-800 mb-1">
+                    Select Target Active Status <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    required
+                    value={reopenTargetStatus}
+                    onChange={(e) => setReopenTargetStatus(e.target.value)}
+                    className="w-full px-3 py-2 bg-white border border-rose-300 rounded-md font-semibold text-[#24160c]"
+                  >
+                    <option value="">-- Select Status to Restore --</option>
+                    <option value="ACTIVE_RENTAL">Active Rental / Installed</option>
+                    <option value="BUFFER_PERIOD">Buffer Period</option>
+                    <option value="EXTENDED">Extended</option>
+                    <option value="REMOVAL_PENDING">Removal Pending</option>
+                    <option value="CONFIRMED_PROJECT">Confirmed (Reserved)</option>
+                  </select>
+                </div>
+              )}
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={reopening}
+                onClick={() => setReopenModalOpen(false)}
+                className="px-4 py-1.5 bg-white border border-[#d6c7b2] rounded-md font-semibold text-stone-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={reopening}
+                className="px-4 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {reopening && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{reopening ? 'Reopening...' : 'Confirm Reopen Project'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* EDIT PROJECT DETAILS MODAL */}
       <ProjectFormModal

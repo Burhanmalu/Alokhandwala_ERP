@@ -28,6 +28,21 @@ const ACTIVE_RENTAL_EXPIRY_STATUSES = new Set([
 ]);
 
 export class ReminderService {
+  private static syncInFlight: Promise<void> | null = null;
+  private static lastSyncRunAt: number = 0;
+
+  /**
+   * Trigger a non-blocking background reminder sync if at least `minIntervalMs` has elapsed.
+   * Safe for serverless/API routes: never blocks the caller and coalesces concurrent triggers.
+   */
+  public static triggerBackgroundSyncIfStale(minIntervalMs: number = 5 * 60_000): void {
+    if (Date.now() - this.lastSyncRunAt < minIntervalMs) return;
+    if (this.syncInFlight) return;
+    void this.syncAllAndProcessDueReminders().catch((err) => {
+      console.error('[ReminderService] Background sync failed:', err?.message || err);
+    });
+  }
+
   /**
    * Extract current date and hour/minute in Asia/Kolkata (IST)
    */
@@ -154,104 +169,180 @@ export class ReminderService {
    * Fires when IST current date/time has reached 1:00 PM IST on notificationDate
    * (or is past notificationDate while installationDate is still upcoming).
    */
-  public static async processDueInstallationReminders(now: Date = new Date()): Promise<number> {
-    const { dateStr: todayIst, hour: hourIst } = this.getIstParts(now);
+  public static processDueInstallationRemindersInState(
+    state: DatabaseState,
+    now: Date = new Date()
+  ): number {
+    const { dateStr: todayIst } = this.getIstParts(now);
     const nowIso = now.toISOString();
+    if (!state.installationReminders) state.installationReminders = [];
+    if (!state.notifications) state.notifications = [];
 
-    return await dbStore.transaction(async (state) => {
-      if (!state.installationReminders) state.installationReminders = [];
-      if (!state.notifications) state.notifications = [];
+    let sentCount = 0;
 
-      let sentCount = 0;
+    for (const rem of state.installationReminders) {
+      if (rem.status !== 'PENDING') continue;
 
-      for (const rem of state.installationReminders) {
-        if (rem.status !== 'PENDING') continue;
+      const project = state.projects.find((p) => p.id === rem.projectId);
+      const currentInstallDate = project
+        ? toDateOnlyString(project.installationDate || project.plannedInstallationDate)
+        : '';
 
-        const project = state.projects.find((p) => p.id === rem.projectId);
-        const currentInstallDate = project
-          ? toDateOnlyString(project.installationDate || project.plannedInstallationDate)
-          : '';
-
-        if (
-          !project ||
-          project.status !== 'SCHEDULED' ||
-          !currentInstallDate ||
-          currentInstallDate !== rem.installationDate ||
-          currentInstallDate < todayIst
-        ) {
-          rem.status = 'CANCELLED';
-          rem.updatedAt = nowIso;
-          continue;
-        }
-
-        const isDue =
-          todayIst >= rem.notificationDate &&
-          todayIst <= rem.installationDate;
-
-        if (!isDue) continue;
-
-        // Duplicate notification guard
-        const alreadyNotified = state.notifications.some(
-          (n) =>
-            n.entityType === 'PROJECT' &&
-            n.entityId === project.id &&
-            n.title === 'Installation Reminder' &&
-            n.installationDate === rem.installationDate
-        );
-
-        if (!alreadyNotified) {
-          const notifId = `notif-inst-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
-          const supervisor = project.supervisorName || rem.supervisorName;
-          const siteAddr = project.siteAddress || rem.siteAddress || project.siteName;
-
-          const notif: Notification = {
-            id: notifId,
-            roleTarget: 'ADMIN',
-            title: 'Installation Reminder',
-            message: `Installation Reminder: Project ${project.projectCode} is scheduled for installation tomorrow.`,
-            type: 'INFO',
-            entityType: 'PROJECT',
-            entityId: project.id,
-            projectCode: project.projectCode,
-            customerName: project.customerName,
-            siteAddress: siteAddr,
-            installationDate: rem.installationDate,
-            supervisorName: supervisor || undefined,
-            notificationDate: rem.notificationDate,
-            scheduledTime: rem.scheduledTime,
-            isRead: false,
-            createdAt: nowIso,
-          };
-
-          state.notifications.unshift(notif);
-          rem.notificationId = notifId;
-          sentCount++;
-        }
-
-        rem.status = 'SENT';
-        rem.sentAt = nowIso;
+      if (
+        !project ||
+        project.status !== 'SCHEDULED' ||
+        !currentInstallDate ||
+        currentInstallDate !== rem.installationDate ||
+        currentInstallDate < todayIst
+      ) {
+        rem.status = 'CANCELLED';
         rem.updatedAt = nowIso;
+        continue;
       }
 
-      return sentCount;
+      const isDue =
+        todayIst >= rem.notificationDate &&
+        todayIst <= rem.installationDate;
+
+      if (!isDue) continue;
+
+      // Duplicate notification guard
+      const alreadyNotified = state.notifications.some(
+        (n) =>
+          n.entityType === 'PROJECT' &&
+          n.entityId === project.id &&
+          n.title === 'Installation Reminder' &&
+          n.installationDate === rem.installationDate
+      );
+
+      if (!alreadyNotified) {
+        const notifId = `notif-inst-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const supervisor = project.supervisorName || rem.supervisorName;
+        const siteAddr = project.siteAddress || rem.siteAddress || project.siteName;
+
+        const notif: Notification = {
+          id: notifId,
+          roleTarget: 'ADMIN',
+          title: 'Installation Reminder',
+          message: `Installation Reminder: Project ${project.projectCode} is scheduled for installation tomorrow.`,
+          type: 'INFO',
+          entityType: 'PROJECT',
+          entityId: project.id,
+          projectCode: project.projectCode,
+          customerName: project.customerName,
+          siteAddress: siteAddr,
+          installationDate: rem.installationDate,
+          supervisorName: supervisor || undefined,
+          notificationDate: rem.notificationDate,
+          scheduledTime: rem.scheduledTime,
+          isRead: false,
+          createdAt: nowIso,
+        };
+
+        state.notifications.unshift(notif);
+        rem.notificationId = notifId;
+        sentCount++;
+      }
+
+      rem.status = 'SENT';
+      rem.sentAt = nowIso;
+      rem.updatedAt = nowIso;
+    }
+
+    return sentCount;
+  }
+
+  public static async processDueInstallationReminders(now: Date = new Date()): Promise<number> {
+    return await dbStore.transaction(async (state) => {
+      return this.processDueInstallationRemindersInState(state, now);
     });
   }
 
   /**
-   * Sync all SCHEDULED / active rental projects and immediately process any due reminders.
+   * Sync all SCHEDULED / active rental projects and process all due reminders in ONE atomic transaction.
+   * Performs a lock-free read-only pre-check first so 60s scheduler ticks with no due changes never acquire FOR UPDATE.
+   * Coalesces concurrent calls and retries once with bounded backoff on transient DB errors.
    */
   public static async syncAllAndProcessDueReminders(now: Date = new Date()): Promise<void> {
-    await dbStore.transaction(async (state) => {
-      for (const project of state.projects) {
-        if (project.status === 'SCHEDULED') {
-          this.syncProjectReminderInState(state, project, now);
+    if (this.syncInFlight) {
+      return this.syncInFlight;
+    }
+
+    this.syncInFlight = (async () => {
+      const startedAt = Date.now();
+      const applyInState = (state: DatabaseState) => {
+        for (const project of state.projects) {
+          if (project.status === 'SCHEDULED') {
+            this.syncProjectReminderInState(state, project, now);
+          }
+          this.syncProjectRentalExpiryInState(state, project, now);
+          this.syncProjectPaymentReminderInState(state, project, now);
         }
-        this.syncProjectRentalExpiryInState(state, project, now);
-        this.syncProjectPaymentReminderInState(state, project, now);
+        this.processDueInstallationRemindersInState(state, now);
+      };
+
+      const runOnce = async () => {
+        // 1. Lock-free pre-check on only the 4 reminder-relevant slices
+        await dbStore.ensureSynced(false, [
+          'projects',
+          'notifications',
+          'installationReminders',
+          'rentalExpiryReminders',
+        ]);
+        const current = dbStore.getState();
+        const dryState: DatabaseState = {
+          ...current,
+          notifications: JSON.parse(JSON.stringify(current.notifications || [])),
+          installationReminders: JSON.parse(JSON.stringify(current.installationReminders || [])),
+          rentalExpiryReminders: JSON.parse(JSON.stringify(current.rentalExpiryReminders || [])),
+        };
+        const beforeNotif = JSON.stringify(dryState.notifications);
+        const beforeInst = JSON.stringify(dryState.installationReminders);
+        const beforeExp = JSON.stringify(dryState.rentalExpiryReminders);
+        applyInState(dryState);
+
+        const hasChanges =
+          JSON.stringify(dryState.notifications) !== beforeNotif ||
+          JSON.stringify(dryState.installationReminders) !== beforeInst ||
+          JSON.stringify(dryState.rentalExpiryReminders) !== beforeExp;
+
+        if (!hasChanges) {
+          this.lastSyncRunAt = Date.now();
+          return;
+        }
+
+        // 2. Commit idempotently inside a transaction only when reminders actually changed
+        await dbStore.transaction(
+          async (state) => {
+            applyInState(state);
+          },
+          ['projects', 'notifications', 'installationReminders', 'rentalExpiryReminders']
+        );
+        this.lastSyncRunAt = Date.now();
+      };
+
+      try {
+        try {
+          await runOnce();
+        } catch (err: any) {
+          const { isTransientDbError } = await import('../db/postgres');
+          if (isTransientDbError(err)) {
+            await new Promise((r) => setTimeout(r, 2_000));
+            await runOnce();
+          } else {
+            throw err;
+          }
+        }
+        const elapsed = Date.now() - startedAt;
+        if (elapsed > 1500) {
+          console.log(`[ReminderScheduler] Sync completed in ${elapsed}ms`);
+        }
+      } finally {
+        this.syncInFlight = null;
       }
-    });
-    await this.processDueInstallationReminders(now);
-    await this.processDueRentalExpiryReminders(now);
+    })();
+
+    return this.syncInFlight;
   }
 
   /**

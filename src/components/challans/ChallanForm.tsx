@@ -75,8 +75,21 @@ export function ChallanForm({
   const [siteId, setSiteId] = useState(editingChallan?.siteId || '');
   const [siteNameFallback, setSiteNameFallback] = useState(editingChallan?.siteName || '');
   const [projectId, setProjectId] = useState(editingChallan?.projectId || '');
+  const [projectSearch, setProjectSearch] = useState('');
+  const [projectDropdownOpen, setProjectDropdownOpen] = useState(false);
+  const projectDropdownRef = React.useRef<HTMLDivElement>(null);
   const [size, setSize] = useState(editingChallan?.size || '');
   const [notes, setNotes] = useState(editingChallan?.notes || '');
+
+  useEffect(() => {
+    const onDocClick = (e: MouseEvent) => {
+      if (projectDropdownRef.current && !projectDropdownRef.current.contains(e.target as Node)) {
+        setProjectDropdownOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', onDocClick);
+    return () => document.removeEventListener('mousedown', onDocClick);
+  }, []);
 
   const [outputRows, setOutputRows] = useState<FormMaterialRow[]>(() =>
     editingChallan?.outputEntries?.length
@@ -180,6 +193,47 @@ export function ChallanForm({
     [projects, customerId]
   );
 
+  const selectedProject = useMemo(
+    () => projects.find(p => p.id === projectId) || null,
+    [projects, projectId]
+  );
+
+  const projectInstallDateStr = useMemo(() => {
+    if (!selectedProject) return '';
+    return (
+      toDateOnlyString(
+        selectedProject.actualInstallationDate ||
+          selectedProject.installationDate ||
+          selectedProject.plannedInstallationDate
+      ) || ''
+    );
+  }, [selectedProject]);
+
+  const missingInstallDate = Boolean(selectedProject && !projectInstallDateStr);
+
+  // When project changes in create mode, set initial Output Material date to that project's actual Installation Date
+  const prevProjectIdRef = React.useRef<string>(editingChallan?.projectId || '');
+  useEffect(() => {
+    if (isEdit || isReturnMode) return;
+    if (!projectId) {
+      prevProjectIdRef.current = '';
+      return;
+    }
+    if (prevProjectIdRef.current !== projectId) {
+      prevProjectIdRef.current = projectId;
+      setOutputRows((prev) => {
+        if (prev.length === 0) {
+          return [{ rowId: `out-init-${Date.now()}`, date: projectInstallDateStr, materialId: '', quantity: '1', remarks: '' }];
+        }
+        return prev.map((r, idx) => (idx === 0 ? { ...r, date: projectInstallDateStr } : r));
+      });
+    } else if (projectInstallDateStr) {
+      setOutputRows((prev) =>
+        prev.map((r, idx) => (idx === 0 && !r.date ? { ...r, date: projectInstallDateStr } : r))
+      );
+    }
+  }, [projectId, projectInstallDateStr, isEdit, isReturnMode]);
+
   const availableDimensionOptions = useMemo(() => {
     const relevant = siteId
       ? customerProjects.filter(p => p.siteId === siteId || p.siteName === sites.find(s => s.id === siteId)?.siteName)
@@ -203,17 +257,72 @@ export function ChallanForm({
     return options;
   }, [customerProjects, siteId, sites]);
 
-  const handleCustomerChange = (nextCustId: string) => {
-    setCustomerId(nextCustId);
-    setProjectId('');
-    const matchingSites = sites.filter(s => s.customerId === nextCustId);
-    if (matchingSites.length === 1) {
-      setSiteId(matchingSites[0].id);
-      setSiteNameFallback(matchingSites[0].siteName);
-    } else {
+  const eligibleProjects = useMemo(
+    () =>
+      projects.filter(
+        (p) =>
+          (p.status !== 'CANCELLED' && isEligibleActiveProjectStatus(p.status)) ||
+          (isEdit && p.id === editingChallan?.projectId)
+      ),
+    [projects, isEdit, editingChallan?.projectId]
+  );
+
+  const filteredProjects = useMemo(() => {
+    const q = projectSearch.trim().toLowerCase();
+    if (!q) return eligibleProjects;
+    return eligibleProjects.filter((p) => {
+      const hay = `${p.projectCode} ${p.customerName} ${p.siteName} ${p.status}`.toLowerCase();
+      return hay.includes(q);
+    });
+  }, [eligibleProjects, projectSearch]);
+
+  const handleProjectChange = (nextProjectId: string) => {
+    setProjectDropdownOpen(false);
+    setProjectSearch('');
+    setError(null);
+    if (!nextProjectId) {
+      setProjectId('');
+      setCustomerId('');
       setSiteId('');
       setSiteNameFallback('');
+      setSize('');
+      return;
     }
+    const proj = projects.find((p) => p.id === nextProjectId);
+    if (!proj) return;
+    if (!proj.customerId || (!proj.siteId && !proj.siteName)) {
+      setError(`Project ${proj.projectCode} does not have a valid Customer or Site relationship.`);
+      return;
+    }
+    setProjectId(proj.id);
+    setCustomerId(proj.customerId);
+    const linkedSite = proj.siteId ? sites.find((s) => s.id === proj.siteId) : undefined;
+    setSiteId(linkedSite?.id || proj.siteId || '');
+    setSiteNameFallback(linkedSite?.siteName || proj.siteName || '');
+    const dims = extractProjectDimensions(proj);
+    setSize(
+      dims.width > 0 && dims.height > 0
+        ? `${dims.formattedDimensions} (${dims.formattedArea})`
+        : ''
+    );
+  };
+
+  const handleCustomerChange = (nextCustId: string) => {
+    setCustomerId(nextCustId);
+    const matchingSites = sites.filter(s => s.customerId === nextCustId);
+    const nextSiteId = matchingSites.length === 1 ? matchingSites[0].id : '';
+    setSiteId(nextSiteId);
+    setSiteNameFallback(matchingSites.length === 1 ? matchingSites[0].siteName : '');
+
+    // Auto-select project if customer+site has exactly one eligible project
+    const matchingProjs = projects.filter(
+      p =>
+        p.customerId === nextCustId &&
+        p.status !== 'CANCELLED' &&
+        isEligibleActiveProjectStatus(p.status) &&
+        (!nextSiteId || p.siteId === nextSiteId)
+    );
+    setProjectId(matchingProjs.length === 1 ? matchingProjs[0].id : '');
     setError(null);
   };
 
@@ -223,6 +332,14 @@ export function ChallanForm({
     if (found) {
       setSiteNameFallback(found.siteName);
     }
+    const matchingProjs = projects.filter(
+      p =>
+        p.customerId === customerId &&
+        p.status !== 'CANCELLED' &&
+        isEligibleActiveProjectStatus(p.status) &&
+        (p.siteId === nextSiteId || (found && p.siteName === found.siteName))
+    );
+    setProjectId(matchingProjs.length === 1 ? matchingProjs[0].id : '');
     setError(null);
   };
 
@@ -349,10 +466,15 @@ export function ChallanForm({
   }, [outputRows, inputRows, lostRows, materials, lossApproved, isReturnMode, editingChallan]);
 
   const addOutputRow = () => {
-    setOutputRows(prev => [
-      ...prev,
-      { rowId: `out-${Date.now()}-${Math.random()}`, date: getTodayDateString(), materialId: '', quantity: '1', remarks: '' },
-    ]);
+    setOutputRows(prev => {
+      const prevDate = prev.length > 0 ? prev[prev.length - 1].date : '';
+      const defaultDate =
+        prevDate || projectInstallDateStr || (!selectedProject ? getTodayDateString() : '');
+      return [
+        ...prev,
+        { rowId: `out-${Date.now()}-${Math.random()}`, date: defaultDate, materialId: '', quantity: '1', remarks: '' },
+      ];
+    });
   };
 
   const addInputRow = () => {
@@ -388,9 +510,21 @@ export function ChallanForm({
   };
 
   const validateBeforeSubmit = (): string | null => {
-    if (!customerId) return 'Please select a Customer.';
-    if (!siteId && !siteNameFallback.trim()) return 'Please select a Site for the chosen Customer.';
+    if (!isEdit && !projectId) return 'Please select a Project.';
+    if (!customerId) return 'Selected project does not have a valid Customer.';
+    if (!siteId && !siteNameFallback.trim()) return 'Selected project does not have a valid Site.';
+    if (selectedProject) {
+      if (selectedProject.customerId !== customerId) {
+        return 'Selected Customer does not match the selected Project.';
+      }
+      if (selectedProject.siteId && siteId && selectedProject.siteId !== siteId) {
+        return 'Selected Site does not belong to the selected Project.';
+      }
+    }
     if (!size.trim()) return 'Please enter or select the scaffolding Size.';
+    if (missingInstallDate) {
+      return 'Selected project does not have a valid Installation Date. Please set the project Installation Date before creating a challan.';
+    }
 
     const validOutputs = outputRows.filter(r => r.materialId && Number(r.quantity) > 0);
     if (validOutputs.length === 0) {
@@ -399,6 +533,9 @@ export function ChallanForm({
     for (const r of outputRows) {
       if (!r.materialId) return 'Every Output Material row must have a selected material.';
       if (!r.date) return 'Every Output Material row must have a valid date.';
+      if (projectInstallDateStr && r.date < projectInstallDateStr) {
+        return `Output Material date (${formatDate(r.date)}) cannot be earlier than the project Installation Date (${formatDate(projectInstallDateStr)}).`;
+      }
       const qty = Number(r.quantity);
       if (!Number.isInteger(qty) || qty < 1) return 'Output quantities must be positive whole numbers.';
     }
@@ -406,6 +543,9 @@ export function ChallanForm({
     for (const r of inputRows) {
       if (!r.materialId) return 'Every Input (Return) row must have a selected material.';
       if (!r.date) return 'Every Input (Return) row must have a valid date.';
+      if (projectInstallDateStr && r.date < projectInstallDateStr) {
+        return `Return date (${formatDate(r.date)}) cannot be earlier than the project Installation Date (${formatDate(projectInstallDateStr)}).`;
+      }
       const qty = Number(r.quantity);
       if (!Number.isInteger(qty) || qty < 1) return 'Returned quantities must be positive whole numbers.';
     }
@@ -536,6 +676,7 @@ export function ChallanForm({
               quantity: Math.trunc(Number(r.quantity)),
               remarks: r.remarks?.trim() || undefined,
             })),
+            images: challanImages,
             actorId: currentUser?.id || 'usr-admin-01',
             actorName: currentUser?.fullName || 'Admin',
           }),
@@ -607,6 +748,12 @@ export function ChallanForm({
 
       const json = await res.json();
       if (!res.ok || !json.success) {
+        if (res.status === 409 || json.code === 'PROJECT_CLOSED') {
+          throw new Error(
+            json.error ||
+              'Associated project has been closed. Reopen the project using Undo / Reopen Project before editing this Challan.'
+          );
+        }
         throw new Error(json.error || 'Failed to save challan');
       }
 
@@ -744,24 +891,101 @@ export function ChallanForm({
         ) : loadingRefs ? (
           <div className="py-4 text-stone-400">Loading customers, sites, and inventory catalog...</div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {/* Customer Dropdown */}
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+            {/* 1. Project Selection (Searchable) */}
+            <div ref={projectDropdownRef} className="relative">
+              <label className="block font-semibold text-[#4d301c] mb-1">
+                Project Selection {!isEdit && <span className="text-rose-600">*</span>}
+              </label>
+              <button
+                type="button"
+                onClick={() => setProjectDropdownOpen((o) => !o)}
+                className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-left text-[#24160c] font-medium flex items-center justify-between gap-2 focus:bg-white focus:border-[#8f6541] focus:outline-none cursor-pointer"
+              >
+                <span className="truncate font-mono text-[11px]">
+                  {selectedProject
+                    ? `${selectedProject.projectCode} · ${selectedProject.customerName}`
+                    : '-- Select Project --'}
+                </span>
+                <span className="text-[10px] text-stone-400">▼</span>
+              </button>
+
+              {projectDropdownOpen && (
+                <div className="absolute z-30 mt-1 w-full min-w-[260px] bg-white border border-[#d6c7b2] rounded-lg shadow-lg overflow-hidden">
+                  <div className="p-2 border-b border-[#f0e8db] bg-[#faf6ee]">
+                    <input
+                      type="text"
+                      autoFocus
+                      value={projectSearch}
+                      onChange={(e) => setProjectSearch(e.target.value)}
+                      placeholder="Search project code, customer, site..."
+                      className="w-full px-2.5 py-1.5 bg-white border border-[#d6c7b2] rounded text-xs text-[#24160c] focus:outline-none focus:border-[#8f6541]"
+                    />
+                  </div>
+                  <div className="max-h-60 overflow-y-auto divide-y divide-[#f5efe6]">
+                    {filteredProjects.length === 0 ? (
+                      <div className="p-3 text-center text-stone-400 text-[11px]">
+                        No eligible active projects found.
+                      </div>
+                    ) : (
+                      filteredProjects.map((p) => {
+                        const isSelected = p.id === projectId;
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => handleProjectChange(p.id)}
+                            className={`w-full text-left px-3 py-2 text-xs transition cursor-pointer ${
+                              isSelected ? 'bg-[#24160c] text-[#f3c669]' : 'hover:bg-[#faf6ee] text-[#24160c]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 font-mono font-bold">
+                              <span>{p.projectCode}</span>
+                              <span
+                                className={`text-[9px] px-1.5 py-0.5 rounded uppercase ${
+                                  isSelected
+                                    ? 'bg-[#382315] text-[#f3c669]'
+                                    : 'bg-[#f4ece1] text-[#59371d]'
+                                }`}
+                              >
+                                {p.status.replace(/_/g, ' ')}
+                              </span>
+                            </div>
+                            <div className={`text-[11px] truncate mt-0.5 ${isSelected ? 'text-stone-200' : 'text-stone-600'}`}>
+                              {p.customerName} · {p.siteName}
+                            </div>
+                          </button>
+                        );
+                      })
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {selectedProject && (
+                <p className="mt-1 text-[11px] font-mono text-[#714f36]">
+                  ID: {selectedProject.projectCode} · {selectedProject.status.replace(/_/g, ' ')}
+                </p>
+              )}
+            </div>
+
+            {/* 2. Customer Name (Auto-populated & read-only when project selected) */}
             <div>
               <label className="block font-semibold text-[#4d301c] mb-1">
                 Customer Name <span className="text-rose-600">*</span>
               </label>
-              <select
-                value={customerId}
-                onChange={(e) => handleCustomerChange(e.target.value)}
-                className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] font-medium focus:bg-white focus:border-[#8f6541] focus:outline-none"
-              >
-                <option value="">-- Select Customer --</option>
-                {eligibleCustomers.map(c => (
-                  <option key={c.id} value={c.id}>
-                    {c.companyName} ({c.customerCode})
-                  </option>
-                ))}
-              </select>
+              <input
+                type="text"
+                readOnly
+                disabled
+                value={
+                  selectedCustomer
+                    ? `${selectedCustomer.companyName} (${selectedCustomer.customerCode})`
+                    : selectedProject?.customerName || ''
+                }
+                placeholder="Auto-filled from Project"
+                className="w-full px-3 py-2 bg-[#f4ece1]/60 border border-[#d6c7b2] rounded-md text-[#24160c] font-semibold cursor-not-allowed opacity-90"
+              />
               {selectedCustomer && (
                 <p className="mt-1 text-[11px] text-stone-500">
                   Phone: <span className="font-mono">{selectedCustomer.phone}</span>
@@ -770,45 +994,46 @@ export function ChallanForm({
               )}
             </div>
 
-            {/* Site Dropdown */}
+            {/* 3. Site (Auto-populated & locked to selected project's site) */}
             <div>
               <label className="block font-semibold text-[#4d301c] mb-1">
                 Site <span className="text-rose-600">*</span>
               </label>
-              {customerSites.length > 0 ? (
-                <select
-                  value={siteId}
-                  onChange={(e) => handleSiteChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] font-medium focus:bg-white focus:border-[#8f6541] focus:outline-none"
-                >
-                  <option value="">-- Select Customer Site --</option>
-                  {customerSites.map(s => (
-                    <option key={s.id} value={s.id}>
-                      {s.siteName} ({s.siteCode})
-                    </option>
-                  ))}
-                </select>
+              {selectedProject ? (
+                <input
+                  type="text"
+                  readOnly
+                  disabled
+                  value={(() => {
+                    const s = sites.find((st) => st.id === siteId);
+                    return s ? `${s.siteName} (${s.siteCode})` : siteNameFallback || selectedProject.siteName || '';
+                  })()}
+                  placeholder="Auto-filled from Project"
+                  className="w-full px-3 py-2 bg-[#f4ece1]/60 border border-[#d6c7b2] rounded-md text-[#24160c] font-semibold cursor-not-allowed opacity-90"
+                />
               ) : (
                 <input
                   type="text"
-                  value={siteNameFallback}
-                  onChange={(e) => setSiteNameFallback(e.target.value)}
-                  placeholder={customerId ? 'Enter site name for this customer' : 'Select a customer first'}
-                  disabled={!customerId}
-                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none disabled:opacity-60"
+                  readOnly
+                  disabled
+                  value=""
+                  placeholder="Select a Project first"
+                  className="w-full px-3 py-2 bg-[#f4ece1]/40 border border-[#d6c7b2] rounded-md text-stone-400 cursor-not-allowed"
                 />
               )}
-              {(siteId || selectedCustomer?.billingAddress) && (
+              {(siteId || selectedProject?.siteAddress || selectedCustomer?.billingAddress) && (
                 <p className="mt-1 text-[11px] text-stone-500 flex items-center gap-1 truncate">
                   <MapPin className="w-3 h-3 text-[#8f6541] shrink-0" />
                   <span className="truncate">
-                    {sites.find(s => s.id === siteId)?.siteAddress || selectedCustomer?.billingAddress}
+                    {sites.find(s => s.id === siteId)?.siteAddress ||
+                      selectedProject?.siteAddress ||
+                      selectedCustomer?.billingAddress}
                   </span>
                 </p>
               )}
             </div>
 
-            {/* Size */}
+            {/* 4. Size / Dimensions */}
             <div>
               <label className="block font-semibold text-[#4d301c] mb-1 flex items-center gap-1.5">
                 <Ruler className="w-3.5 h-3.5 text-[#8f6541]" />
@@ -821,24 +1046,6 @@ export function ChallanForm({
                 placeholder="e.g. 10 (W) × 15 (D) × 20 (H) FEET"
                 className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] font-mono focus:bg-white focus:border-[#8f6541] focus:outline-none"
               />
-              {availableDimensionOptions.length > 0 && (
-                <div className="mt-1.5 flex flex-wrap gap-1.5">
-                  {availableDimensionOptions.map(opt => (
-                    <button
-                      key={opt.projectId}
-                      type="button"
-                      onClick={() => {
-                        setSize(opt.sizeText);
-                        setProjectId(opt.projectId);
-                      }}
-                      className="px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#f7f2eb] hover:bg-[#ebdcc9] text-[#714f36] border border-[#d6c7b2] transition cursor-pointer"
-                      title="Use existing project dimensions"
-                    >
-                      Use {opt.label}
-                    </button>
-                  ))}
-                </div>
-              )}
             </div>
           </div>
         )}
@@ -853,9 +1060,17 @@ export function ChallanForm({
             </div>
             <div>
               <h2 className="font-bold text-sm text-[#24160c]">B. Output Material (Issued to Site)</h2>
-              <p className="text-[11px] text-stone-500">Material dispatched from warehouse to customer site (reduces available warehouse stock)</p>
+              <p className="text-[11px] text-stone-500">
+                Material dispatched from warehouse to customer site
+                {projectInstallDateStr ? ` · Min Date (Installation): ${formatDate(projectInstallDateStr)}` : ''}
+              </p>
             </div>
           </div>
+          {missingInstallDate && (
+            <div className="w-full p-2.5 bg-amber-50 border border-amber-300 rounded text-amber-900 font-semibold text-[11px]">
+              Selected project ({selectedProject?.projectCode}) does not have a valid Installation Date. Please set the project Installation Date before submitting materials.
+            </div>
+          )}
           <div className="flex items-center gap-3">
             <div className="px-3 py-1 bg-[#fbf7f0] border border-[#ebdcc9] rounded font-mono font-bold text-[#24160c]">
               Total Output: {reconciliationPreview.totalOutput.toLocaleString('en-IN')}
@@ -913,14 +1128,21 @@ export function ChallanForm({
                     <td className="px-3 py-2.5">
                       <input
                         type="date"
+                        min={projectInstallDateStr || undefined}
                         value={row.date}
-                        onChange={(e) =>
+                        onChange={(e) => {
+                          const nextVal = e.target.value;
                           setOutputRows(prev =>
-                            prev.map((r, i) => (i === idx ? { ...r, date: e.target.value } : r))
-                          )
-                        }
+                            prev.map((r, i) => (i === idx ? { ...r, date: nextVal } : r))
+                          );
+                        }}
                         className="w-full px-2.5 py-1.5 bg-[#fbf9f5] border border-[#d6c7b2] rounded font-mono text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
                       />
+                      {projectInstallDateStr && row.date && row.date < projectInstallDateStr && (
+                        <span className="text-[10px] text-rose-700 font-semibold block mt-0.5">
+                          Min: {formatDate(projectInstallDateStr)}
+                        </span>
+                      )}
                     </td>
                     <td className="px-3 py-2.5">
                       <select

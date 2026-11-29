@@ -2,7 +2,12 @@
 
 import { dbStore } from '../db/store';
 import { Project, ProjectStatus, SiteMeasurement, FileAttachment, InventoryTransaction } from '../schema';
-import { calculateScaffoldingArea, calculateRentalDurationBreakdown, computeCustomerStatsFromProjects } from '../formatters';
+import {
+  calculateScaffoldingArea,
+  calculateRentalDurationBreakdown,
+  computeCustomerStatsFromProjects,
+  computeProjectFinancialSummary,
+} from '../formatters';
 import { ReminderService } from './reminder-service';
 
 export const VALID_STATUS_TRANSITIONS: Record<ProjectStatus, ProjectStatus[]> = {
@@ -344,6 +349,9 @@ export class ProjectService {
       project.updatedAt = new Date().toISOString();
 
       if (targetStatus === 'CLOSED') {
+        if (oldStatus !== 'CLOSED' && oldStatus !== 'RETURNED_RECONCILIATION') {
+          project.previousActiveStatus = oldStatus;
+        }
         project.closureDate = new Date().toISOString();
       } else if (targetStatus === 'CANCELLED') {
         project.cancellationReason = reason;
@@ -529,6 +537,112 @@ export class ProjectService {
   }
 
   /**
+   * Reopen a completed / closed project back to its previous active status.
+   * Preserves all financial records, payment history, dismantling records, challans, and inventory.
+   */
+  public static async reopenProject(data: {
+    projectId: string;
+    reason?: string;
+    targetStatus?: ProjectStatus;
+    actorId: string;
+    actorName: string;
+  }): Promise<Project> {
+    return await dbStore.transaction(async (state) => {
+      const actor = state.users.find(u => u.id === data.actorId);
+      if (!actor || actor.role !== 'ADMIN') {
+        throw new Error('Unauthorized: Only Admin users can reopen a closed project.');
+      }
+
+      const project = state.projects.find(
+        p => p.id === data.projectId || p.projectCode === data.projectId
+      );
+      if (!project) {
+        throw new Error('Project not found.');
+      }
+
+      if (project.status !== 'CLOSED' && project.dismantleStatus !== 'COMPLETED') {
+        throw new Error('Only completed or closed projects can be reopened.');
+      }
+
+      let restoredStatus: ProjectStatus | undefined = data.targetStatus;
+      if (restoredStatus && (restoredStatus === 'CLOSED' || restoredStatus === 'CANCELLED')) {
+        throw new Error('Target reopened status must be an active editable status.');
+      }
+
+      if (!restoredStatus) {
+        if (
+          project.previousActiveStatus &&
+          project.previousActiveStatus !== 'CLOSED' &&
+          project.previousActiveStatus !== 'CANCELLED'
+        ) {
+          restoredStatus = project.previousActiveStatus;
+        } else if (project.bufferEndDate) {
+          restoredStatus = 'BUFFER_PERIOD';
+        } else if ((project.rentalHistory || []).some(h => h.actionType === 'EXTEND_RENTAL')) {
+          restoredStatus = 'EXTENDED';
+        } else if (project.actualInstallationDate || project.installationDate) {
+          restoredStatus = 'ACTIVE_RENTAL';
+        }
+      }
+
+      if (!restoredStatus) {
+        throw new Error(
+          'Previous active status could not be determined automatically. Please select the appropriate status to restore.'
+        );
+      }
+
+      const now = new Date().toISOString();
+      const closedStatusBefore = project.status;
+      project.status = restoredStatus;
+      project.dismantleStatus = undefined;
+      project.reopenedAt = now;
+      project.reopenedBy = data.actorId;
+      project.reopenedByName = data.actorName;
+      project.reopenReason = data.reason?.trim() || undefined;
+      project.updatedAt = now;
+
+      const customer = state.customers.find(c => c.id === project.customerId);
+      if (customer) {
+        const stats = computeCustomerStatsFromProjects(customer.id, state.projects);
+        customer.sitesCount = stats.sitesCount;
+        customer.projectsCount = stats.projectsCount;
+        customer.activeRentalsCount = stats.activeRentalsCount;
+        customer.outstandingBalance = stats.outstandingBalance;
+        customer.updatedAt = now;
+      }
+
+      ReminderService.syncProjectReminderInState(state, project);
+      ReminderService.syncProjectRentalExpiryInState(state, project);
+
+      const reasonSuffix = data.reason?.trim() ? ` Reason: ${data.reason.trim()}` : '';
+      state.activityEvents.unshift({
+        id: `act-reopen-${Date.now()}`,
+        projectId: project.id,
+        eventType: 'PROJECT_REOPENED',
+        eventTitle: 'Project Reopened',
+        eventDescription: `Reopened by ${data.actorName} (restored ${closedStatusBefore} → ${restoredStatus}).${reasonSuffix}`,
+        actorId: data.actorId,
+        actorName: data.actorName,
+        createdAt: now,
+      });
+
+      state.auditLogs.unshift({
+        id: `aud-reopen-${Date.now()}`,
+        actorId: data.actorId,
+        actorEmail: data.actorName,
+        action: 'PROJECT_REOPENED',
+        entityTable: 'projects',
+        entityId: project.id,
+        oldState: { status: closedStatusBefore, dismantleStatus: 'COMPLETED' },
+        newState: { status: restoredStatus, reason: data.reason?.trim() || null },
+        createdAt: now,
+      });
+
+      return project;
+    });
+  }
+
+  /**
    * Create a new project directly from Project Directory (+ Add Project form)
    */
   public static async createDirectProject(data: {
@@ -556,6 +670,16 @@ export class ProjectService {
     removalDate?: string;
     totalAmount: number;
     paymentReceived: number;
+    scaffoldingCount?: number;
+    scaffoldingItems?: Array<{
+      id: string;
+      scaffoldingNumber: number;
+      label: string;
+      amount: number;
+      receivedAmount: number;
+      balanceAmount?: number;
+    }>;
+    vehicleCharges?: number;
     remark?: string;
     followUpDate?: string;
     followUpNotes?: string;
@@ -576,12 +700,62 @@ export class ProjectService {
           return existingProject;
         }
       }
-      const totalAmount = Math.max(0, Number(data.totalAmount) || 0);
-      const paymentReceived = Math.max(0, Number(data.paymentReceived) || 0);
+      const now = new Date().toISOString();
+      const todayDateStr = now.slice(0, 10);
+      const rawScaffolding = Array.isArray(data.scaffoldingItems) ? data.scaffoldingItems : [];
+      const normalizedScaffolding = rawScaffolding.map((item, idx) => {
+        const amt = Math.max(0, Math.round((Number(item.amount) || 0) * 100) / 100);
+        const rec = Math.max(0, Math.round((Number(item.receivedAmount) || 0) * 100) / 100);
+        if (rec > amt) {
+          throw new Error(`${item.label || `Scaffolding ${idx + 1}`}: Received Amount cannot exceed Scaffolding Amount.`);
+        }
+        return {
+          id: item.id || `scf-${Date.now()}-${idx + 1}`,
+          scaffoldingNumber: item.scaffoldingNumber || idx + 1,
+          label: item.label || `Scaffolding ${idx + 1}`,
+          amount: amt,
+          receivedAmount: rec,
+          balanceAmount: Math.round((amt - rec) * 100) / 100,
+          createdAt: now,
+          updatedAt: now,
+        };
+      });
+
+      const initialScaffoldingPayments = normalizedScaffolding
+        .filter((s) => s.receivedAmount > 0)
+        .map((s, idx) => ({
+          id: `pay-init-${Date.now()}-${idx + 1}`,
+          projectId: `pending`,
+          scaffoldingId: s.id,
+          scaffoldingNumber: s.scaffoldingNumber,
+          scaffoldingLabel: s.label,
+          paymentDate: data.installationDate || todayDateStr,
+          amount: s.receivedAmount,
+          paymentMode: 'OTHER' as const,
+          remarks: 'Initial payment recorded at project creation',
+          recordedById: data.actorId,
+          recordedByName: data.actorName,
+          createdAt: now,
+        }));
+
+      const financialSummary = normalizedScaffolding.length > 0
+        ? computeProjectFinancialSummary({
+            scaffoldingItems: normalizedScaffolding,
+          })
+        : null;
+
+      const totalAmount = financialSummary
+        ? financialSummary.totalAgreedAmount
+        : Math.max(0, Number(data.totalAmount) || 0);
+      const paymentReceived = financialSummary
+        ? financialSummary.totalReceived
+        : Math.max(0, Number(data.paymentReceived) || 0);
       if (paymentReceived > totalAmount) {
         throw new Error('Payment Received cannot exceed Total Amount.');
       }
-      const balanceAmount = Math.round((totalAmount - paymentReceived) * 100) / 100;
+      const balanceAmount = financialSummary
+        ? financialSummary.totalBalance
+        : Math.round((totalAmount - paymentReceived) * 100) / 100;
 
       // Compute Rental Duration automatically from Installation & Removal dates
       const rentalDuration = calculateRentalDurationBreakdown(data.installationDate, data.removalDate);
@@ -605,7 +779,6 @@ export class ProjectService {
           c => c.companyName.toLowerCase().trim() === data.customerName.toLowerCase().trim()
         );
       }
-      const now = new Date().toISOString();
       if (!customer) {
         const nextCustNum = state.customers.length + 1;
         customer = {
@@ -760,6 +933,11 @@ export class ProjectService {
         balanceAmount,
         advancePaidAmount: paymentReceived,
         completionDueAmount: balanceAmount,
+        scaffoldingCount: normalizedScaffolding.length > 0 ? normalizedScaffolding.length : (data.scaffoldingCount || undefined),
+        scaffoldingItems: normalizedScaffolding.length > 0 ? normalizedScaffolding : undefined,
+        scaffoldingPayments: initialScaffoldingPayments.length > 0
+          ? initialScaffoldingPayments.map((p) => ({ ...p, projectId }))
+          : undefined,
         remark: data.remark?.trim() || undefined,
         siteRemarks: data.remark?.trim() || undefined,
         followUpDate: data.followUpDate || undefined,

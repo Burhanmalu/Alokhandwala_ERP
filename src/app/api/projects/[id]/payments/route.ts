@@ -1,0 +1,366 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { dbStore } from '@/lib/db/store';
+import {
+  computeCommonScaffoldingAllocation,
+  computeCustomerStatsFromProjects,
+  computeProjectFinancialSummary,
+} from '@/lib/formatters';
+import { ReminderService } from '@/lib/services/reminder-service';
+import { ScaffoldingPaymentMode, ScaffoldingPaymentTransaction } from '@/lib/schema';
+import { classifyDbError } from '@/lib/db/postgres';
+
+export const dynamic = 'force-dynamic';
+
+const VALID_MODES = new Set<ScaffoldingPaymentMode>([
+  'CASH',
+  'UPI',
+  'BANK_TRANSFER',
+  'CHEQUE',
+  'OTHER',
+]);
+
+function isBaseScaffoldingPayment(p: ScaffoldingPaymentTransaction): boolean {
+  return !p.isReversed && (!p.chargeCategory || p.chargeCategory === 'SCAFFOLDING');
+}
+
+function recomputeProjectScaffoldingTotals(project: any, now: string) {
+  const activeBasePayments = (project.scaffoldingPayments || []).filter(isBaseScaffoldingPayment);
+
+  if (Array.isArray(project.scaffoldingItems) && project.scaffoldingItems.length > 0) {
+    for (const item of project.scaffoldingItems) {
+      const itemTxSum = activeBasePayments
+        .filter((p: ScaffoldingPaymentTransaction) => p.scaffoldingId === item.id)
+        .reduce((sum: number, p: ScaffoldingPaymentTransaction) => sum + (Number(p.amount) || 0), 0);
+      item.receivedAmount = Math.round(itemTxSum * 100) / 100;
+      item.balanceAmount = Math.max(
+        0,
+        Math.round(((Number(item.amount) || 0) - item.receivedAmount) * 100) / 100
+      );
+      item.updatedAt = now;
+    }
+  }
+
+  const summary = computeProjectFinancialSummary(project);
+  project.totalAmount = summary.totalAgreedAmount;
+  project.agreedProjectPrice = summary.totalAgreedAmount;
+  project.paymentReceived = summary.totalReceived;
+  project.advancePaidAmount = summary.totalReceived;
+  project.balanceAmount = summary.totalBalance;
+  project.completionDueAmount = summary.totalBalance;
+  project.updatedAt = now;
+  return summary;
+}
+
+export async function POST(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await req.json();
+
+    const scaffoldingId = String(body.scaffoldingId || '').trim();
+    const paymentDate = String(body.paymentDate || '').trim();
+    const amount = Math.round((Number(body.amount) || 0) * 100) / 100;
+    const rawMode = String(body.paymentMode || 'CASH').toUpperCase() as ScaffoldingPaymentMode;
+    const paymentMode: ScaffoldingPaymentMode = VALID_MODES.has(rawMode) ? rawMode : 'OTHER';
+    const transactionReference = body.transactionReference ? String(body.transactionReference).trim() : undefined;
+    const remarks = body.remarks ? String(body.remarks).trim() : undefined;
+    const clientRequestId = body.clientRequestId ? String(body.clientRequestId).trim() : undefined;
+    const actorId = String(body.actorId || 'usr-admin-01');
+    const actorName = String(body.actorName || 'Admin');
+
+    if (!scaffoldingId) {
+      return NextResponse.json(
+        { success: false, error: 'Please select a Scaffolding unit for this payment.' },
+        { status: 400 }
+      );
+    }
+    if (!paymentDate) {
+      return NextResponse.json(
+        { success: false, error: 'Payment Date is required.' },
+        { status: 400 }
+      );
+    }
+    if (isNaN(amount) || amount <= 0) {
+      return NextResponse.json(
+        { success: false, error: 'Payment Amount must be greater than ₹0.' },
+        { status: 400 }
+      );
+    }
+
+    const updatedProject = await dbStore.transaction(async (state) => {
+      const project = state.projects.find((p) => p.id === id || p.projectCode === id);
+      if (!project) throw new Error('Project not found.');
+
+      if (!project.scaffoldingPayments) project.scaffoldingPayments = [];
+
+      if (clientRequestId) {
+        const dup = project.scaffoldingPayments.find((p) => p.clientRequestId === clientRequestId);
+        if (dup) return project;
+      }
+
+      const items = project.scaffoldingItems || [];
+      const now = new Date().toISOString();
+
+      if (scaffoldingId === 'ALL_SCAFFOLDING' || scaffoldingId === 'COMMON_ALL') {
+        if (items.length === 0) {
+          throw new Error('No scaffolding units found on this project.');
+        }
+
+        const itemBalances = items.map((s) => {
+          const curRec = (project.scaffoldingPayments || [])
+            .filter((p) => isBaseScaffoldingPayment(p) && p.scaffoldingId === s.id)
+            .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+          return {
+            id: s.id,
+            scaffoldingNumber: s.scaffoldingNumber,
+            label: s.label,
+            amount: Number(s.amount) || 0,
+            receivedAmount: Math.round(curRec * 100) / 100,
+          };
+        });
+
+        const dist = computeCommonScaffoldingAllocation(itemBalances, amount);
+        if (dist.totalEligibleBalance <= 0) {
+          throw new Error('All scaffolding units already have ₹0 outstanding balance.');
+        }
+        if (dist.exceedsMax) {
+          throw new Error(
+            `Payment ₹${amount.toLocaleString('en-IN')} exceeds combined scaffolding outstanding balance ₹${dist.totalEligibleBalance.toLocaleString('en-IN')}. Maximum collectible amount is ₹${dist.totalEligibleBalance.toLocaleString('en-IN')}.`
+          );
+        }
+
+        const parentPaymentId = `cpay-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+        const allocatedRows = dist.allocations.filter((a) => a.allocatedAmount > 0);
+
+        for (let idx = allocatedRows.length - 1; idx >= 0; idx--) {
+          const alloc = allocatedRows[idx];
+          const tx: ScaffoldingPaymentTransaction = {
+            id: `pay-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+            projectId: project.id,
+            scaffoldingId: alloc.scaffoldingId,
+            scaffoldingNumber: alloc.scaffoldingNumber,
+            scaffoldingLabel: alloc.scaffoldingLabel,
+            chargeCategory: 'SCAFFOLDING',
+            parentPaymentId,
+            isCommonPayment: true,
+            commonPaymentTotal: amount,
+            paymentDate,
+            amount: alloc.allocatedAmount,
+            paymentMode,
+            transactionReference,
+            remarks: remarks
+              ? `${remarks} (Common Payment: ₹${amount.toLocaleString('en-IN')})`
+              : `Common Payment allocation (Total: ₹${amount.toLocaleString('en-IN')})`,
+            clientRequestId,
+            recordedById: actorId,
+            recordedByName: actorName,
+            createdAt: now,
+          };
+          project.scaffoldingPayments.unshift(tx);
+        }
+
+        const summary = recomputeProjectScaffoldingTotals(project, now);
+
+        const customer = state.customers.find((c) => c.id === project.customerId);
+        if (customer) {
+          const stats = computeCustomerStatsFromProjects(customer.id, state.projects);
+          customer.outstandingBalance = stats.outstandingBalance;
+          customer.activeRentalsCount = stats.activeRentalsCount;
+          customer.updatedAt = now;
+        }
+
+        ReminderService.syncProjectPaymentReminderInState(state, project);
+
+        const allocSummaryText = allocatedRows
+          .map((a) => `${a.scaffoldingLabel}: ₹${a.allocatedAmount.toLocaleString('en-IN')}`)
+          .join(', ');
+
+        state.activityEvents.unshift({
+          id: `act-${Date.now()}`,
+          projectId: project.id,
+          eventType: 'SCAFFOLDING_PAYMENT_RECORDED',
+          eventTitle: 'Common Scaffolding Payment Recorded',
+          eventDescription: `Received ₹${amount.toLocaleString('en-IN')} (${paymentMode}) distributed across scaffoldings: ${allocSummaryText}. Project Balance: ₹${summary.totalBalance.toLocaleString('en-IN')}.`,
+          actorId,
+          actorName,
+          createdAt: now,
+        });
+
+        state.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId,
+          actorEmail: actorName,
+          action: 'COMMON_SCAFFOLDING_PAYMENT_RECORDED',
+          entityTable: 'projects',
+          entityId: project.id,
+          newState: {
+            parentPaymentId,
+            totalAmount: amount,
+            paymentMode,
+            allocations: allocatedRows,
+            projectTotalBalance: summary.totalBalance,
+          },
+          createdAt: now,
+        });
+
+        return project;
+      }
+
+      const targetScaffolding = items.find((s) => s.id === scaffoldingId);
+      if (!targetScaffolding) {
+        throw new Error('Selected scaffolding unit not found on this project.');
+      }
+
+      const currentReceived = (project.scaffoldingPayments || [])
+        .filter((p) => isBaseScaffoldingPayment(p) && p.scaffoldingId === targetScaffolding.id)
+        .reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
+      const remainingOnScaffolding = Math.max(
+        0,
+        Math.round(((Number(targetScaffolding.amount) || 0) - currentReceived) * 100) / 100
+      );
+
+      if (amount > remainingOnScaffolding + 0.01) {
+        throw new Error(
+          `Payment ₹${amount.toLocaleString('en-IN')} exceeds remaining balance ₹${remainingOnScaffolding.toLocaleString('en-IN')} on ${targetScaffolding.label}.`
+        );
+      }
+
+      const tx: ScaffoldingPaymentTransaction = {
+        id: `pay-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        projectId: project.id,
+        scaffoldingId: targetScaffolding.id,
+        scaffoldingNumber: targetScaffolding.scaffoldingNumber,
+        scaffoldingLabel: targetScaffolding.label,
+        chargeCategory: 'SCAFFOLDING',
+        paymentDate,
+        amount,
+        paymentMode,
+        transactionReference,
+        remarks,
+        clientRequestId,
+        recordedById: actorId,
+        recordedByName: actorName,
+        createdAt: now,
+      };
+
+      project.scaffoldingPayments.unshift(tx);
+      const summary = recomputeProjectScaffoldingTotals(project, now);
+
+      const customer = state.customers.find((c) => c.id === project.customerId);
+      if (customer) {
+        const stats = computeCustomerStatsFromProjects(customer.id, state.projects);
+        customer.outstandingBalance = stats.outstandingBalance;
+        customer.activeRentalsCount = stats.activeRentalsCount;
+        customer.updatedAt = now;
+      }
+
+      ReminderService.syncProjectPaymentReminderInState(state, project);
+
+      state.activityEvents.unshift({
+        id: `act-${Date.now()}`,
+        projectId: project.id,
+        eventType: 'SCAFFOLDING_PAYMENT_RECORDED',
+        eventTitle: 'Scaffolding Payment Recorded',
+        eventDescription: `Received ₹${amount.toLocaleString('en-IN')} against ${targetScaffolding.label} (${paymentMode}). Project Balance: ₹${summary.totalBalance.toLocaleString('en-IN')}.`,
+        actorId,
+        actorName,
+        createdAt: now,
+      });
+
+      state.auditLogs.unshift({
+        id: `aud-${Date.now()}`,
+        actorId,
+        actorEmail: actorName,
+        action: 'SCAFFOLDING_PAYMENT_RECORDED',
+        entityTable: 'projects',
+        entityId: project.id,
+        newState: {
+          paymentId: tx.id,
+          scaffoldingLabel: targetScaffolding.label,
+          amount,
+          paymentMode,
+          projectTotalBalance: summary.totalBalance,
+        },
+        createdAt: now,
+      });
+
+      return project;
+    });
+
+    return NextResponse.json({ success: true, data: updatedProject }, { status: 201 });
+  } catch (error: any) {
+    const classified = classifyDbError(error);
+    console.error(`[API /api/projects/[id]/payments] POST error [${classified.code}]:`, classified.message);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message || 'Failed to record payment.' },
+      { status: classified.status }
+    );
+  }
+}
+
+export async function PATCH(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const { id } = await params;
+    const body = await req.json();
+    const paymentId = String(body.paymentId || '').trim();
+    const reversalReason = String(body.reversalReason || 'Payment entry reversed by authorized user').trim();
+    const actorId = String(body.actorId || 'usr-admin-01');
+    const actorName = String(body.actorName || 'Admin');
+
+    if (!paymentId) {
+      return NextResponse.json({ success: false, error: 'paymentId is required.' }, { status: 400 });
+    }
+
+    const updatedProject = await dbStore.transaction(async (state) => {
+      const project = state.projects.find((p) => p.id === id || p.projectCode === id);
+      if (!project) throw new Error('Project not found.');
+      const tx = (project.scaffoldingPayments || []).find((p) => p.id === paymentId);
+      if (!tx) throw new Error('Payment transaction not found.');
+      if (tx.isReversed) throw new Error('This payment entry has already been reversed.');
+
+      const now = new Date().toISOString();
+      tx.isReversed = true;
+      tx.reversedAt = now;
+      tx.reversedBy = actorName;
+      tx.reversalReason = reversalReason;
+
+      const summary = recomputeProjectScaffoldingTotals(project, now);
+
+      const customer = state.customers.find((c) => c.id === project.customerId);
+      if (customer) {
+        const stats = computeCustomerStatsFromProjects(customer.id, state.projects);
+        customer.outstandingBalance = stats.outstandingBalance;
+        customer.updatedAt = now;
+      }
+
+      state.auditLogs.unshift({
+        id: `aud-${Date.now()}`,
+        actorId,
+        actorEmail: actorName,
+        action: 'SCAFFOLDING_PAYMENT_REVERSED',
+        entityTable: 'projects',
+        entityId: project.id,
+        oldState: { paymentId: tx.id, amount: tx.amount, scaffoldingLabel: tx.scaffoldingLabel },
+        newState: { reversed: true, reason: reversalReason, projectTotalBalance: summary.totalBalance },
+        createdAt: now,
+      });
+
+      return project;
+    });
+
+    return NextResponse.json({ success: true, data: updatedProject }, { status: 200 });
+  } catch (error: any) {
+    const classified = classifyDbError(error);
+    console.error(`[API /api/projects/[id]/payments] PATCH error [${classified.code}]:`, classified.message);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message || 'Failed to reverse payment.' },
+      { status: classified.status }
+    );
+  }
+}
+

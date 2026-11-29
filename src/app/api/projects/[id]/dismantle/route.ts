@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { InventoryService } from '@/lib/services/inventory-service';
-import { removalDismantlingSchema } from '@/lib/validations';
+import { removalDismantlingSchema, scaffoldingDismantleSchema } from '@/lib/validations';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +11,22 @@ export async function POST(
   try {
     const { id } = await params;
     const body = await req.json();
+
+    if (body.mode === 'SCAFFOLDING_WISE' || Array.isArray(body.scaffoldingEntries)) {
+      const validated = scaffoldingDismantleSchema.parse({
+        ...body,
+        projectId: id,
+      });
+
+      const result = await InventoryService.dismantleScaffoldings({
+        projectId: validated.projectId,
+        scaffoldingEntries: validated.scaffoldingEntries,
+        actorId: validated.actorId || body.actorId || 'usr-sup-01',
+        actorName: validated.actorName || body.actorName || 'Mustafa Alokhandwala',
+      });
+
+      return NextResponse.json({ success: true, data: result }, { status: 200 });
+    }
 
     const validated = removalDismantlingSchema.parse({
       ...body,
@@ -39,6 +55,9 @@ export async function POST(
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 400 });
+    return NextResponse.json(
+      { success: false, error: error.message || 'Failed to dismantle' },
+      { status: 400 }
+    );
   }
 }

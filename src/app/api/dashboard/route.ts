@@ -1,12 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { dbStore } from '@/lib/db/store';
+import { dbStore, DatabaseState } from '@/lib/db/store';
+import { classifyDbError } from '@/lib/db/postgres';
 import { getEffectiveRemovalDate, getRemainingDaysInfo, isReceivableEligibleProjectStatus } from '@/lib/formatters';
 
 export const dynamic = 'force-dynamic';
 
+const DASHBOARD_SLICES: (keyof DatabaseState)[] = [
+  'projects',
+  'customers',
+  'materials',
+  'invoices',
+  'payments',
+  'categories',
+  'shiftingRequests',
+  'removalRequests',
+  'rentalExtensions',
+  'bufferRequests',
+];
+
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
   try {
-    await dbStore.ensureSynced();
+    await dbStore.ensureSynced(false, DASHBOARD_SLICES);
     const projects = dbStore.getProjects();
     const customers = dbStore.getCustomers();
     const materials = dbStore.getMaterials();
@@ -164,6 +179,11 @@ export async function GET(req: NextRequest) {
       },
     });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const classified = classifyDbError(error);
+    console.error(`[API /api/dashboard] GET error (${Date.now() - startedAt}ms) [${classified.code}]:`, classified.message);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message },
+      { status: classified.isDbError ? classified.status : 500 }
+    );
   }
 }

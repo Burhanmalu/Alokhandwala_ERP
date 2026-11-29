@@ -28,6 +28,9 @@ export async function GET(
     const site = challan.siteId
       ? dbStore.getSites().find(s => s.id === challan.siteId)
       : undefined;
+    const project = challan.projectId
+      ? dbStore.getProjects().find(p => p.id === challan.projectId)
+      : undefined;
 
     return NextResponse.json({
       success: true,
@@ -35,6 +38,15 @@ export async function GET(
         ...challan,
         customer,
         site,
+        project: project
+          ? {
+              id: project.id,
+              projectCode: project.projectCode,
+              status: project.status,
+              dismantleStatus: project.dismantleStatus,
+              customerName: project.customerName,
+            }
+          : undefined,
       },
     });
   } catch (error: any) {
@@ -58,7 +70,8 @@ export async function PATCH(
         id,
         validated.entries,
         actorId,
-        actorName
+        actorName,
+        validated.images
       );
       return NextResponse.json({ success: true, data: updated });
     }
@@ -107,6 +120,31 @@ export async function PATCH(
 
     return NextResponse.json({ success: true, data: updated });
   } catch (error: any) {
+    if (error?.code === 'PROJECT_CLOSED') {
+      await dbStore
+        .transaction((state) => {
+          state.auditLogs.unshift({
+            id: `aud-chl-blk-${Date.now()}`,
+            actorId: 'system',
+            actorEmail: 'Challan Edit Guard',
+            action: 'CHALLAN_EDIT_BLOCKED_CLOSED_PROJECT',
+            entityTable: 'challans',
+            entityId: (error.projectId || 'unknown'),
+            newState: { reason: error.message },
+            createdAt: new Date().toISOString(),
+          });
+        })
+        .catch(() => {});
+      return NextResponse.json(
+        {
+          success: false,
+          code: 'PROJECT_CLOSED',
+          projectId: error.projectId,
+          error: error.message,
+        },
+        { status: 409 }
+      );
+    }
     return NextResponse.json(
       { success: false, error: error.message || 'Failed to update challan' },
       { status: 400 }

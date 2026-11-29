@@ -10,7 +10,7 @@ import {
   History,
 } from 'lucide-react';
 import { Project } from '@/lib/schema';
-import { formatDate, formatINR } from '@/lib/formatters';
+import { formatDate, formatINR, computeProjectFinancialSummary } from '@/lib/formatters';
 
 interface DismantleReconciliationPanelProps {
   project: Project;
@@ -231,6 +231,59 @@ export default function DismantleReconciliationPanel({
               Balance = Total Agreed − Payment Received
             </span>
           </div>
+
+          {project.scaffoldingItems && project.scaffoldingItems.length > 0 && (() => {
+            const fin = computeProjectFinancialSummary(project);
+            return (
+              <div className="space-y-3 bg-white p-3.5 rounded-lg border border-[#e5dac8]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[#59371d]">
+                  Scaffolding-wise Settlement &amp; Additional Charges
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[11px] border-collapse">
+                    <thead className="bg-[#fbf9f5] text-[10px] uppercase text-stone-500 border-b border-[#e5dac8]">
+                      <tr>
+                        <th className="px-2.5 py-1.5">Scaffolding</th>
+                        <th className="px-2.5 py-1.5 text-right">Amount</th>
+                        <th className="px-2.5 py-1.5 text-right">Received</th>
+                        <th className="px-2.5 py-1.5 text-right">Balance</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#f0e8db] font-mono">
+                      {project.scaffoldingItems.map((it: any) => {
+                        const amt = Number(it.amount) || 0;
+                        const rec = Number(it.receivedAmount) || 0;
+                        const bal = Math.max(0, Math.round((amt - rec) * 100) / 100);
+                        return (
+                          <tr key={it.id}>
+                            <td className="px-2.5 py-1.5 font-sans font-semibold text-[#24160c]">{it.label}</td>
+                            <td className="px-2.5 py-1.5 text-right">{formatINR(amt, amt % 1 !== 0)}</td>
+                            <td className="px-2.5 py-1.5 text-right text-emerald-700">{formatINR(rec, rec % 1 !== 0)}</td>
+                            <td className="px-2.5 py-1.5 text-right font-bold text-amber-800">{formatINR(bal, bal % 1 !== 0)}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-[11px]">
+                  <div className="p-2 bg-[#fbf9f5] rounded border border-[#e5dac8]">
+                    <div className="text-[10px] text-stone-500">Total Scaffolding</div>
+                    <div className="font-mono font-bold text-[#24160c]">{formatINR(fin.totalScaffoldingAmount, fin.totalScaffoldingAmount % 1 !== 0)}</div>
+                  </div>
+                  <div className="p-2 bg-[#fbf9f5] rounded border border-[#e5dac8]">
+                    <div className="text-[10px] text-stone-500">Buffer Charges</div>
+                    <div className="font-mono font-bold text-[#24160c]">{formatINR(fin.bufferChargesTotal, fin.bufferChargesTotal % 1 !== 0)}</div>
+                  </div>
+                  <div className="p-2 bg-[#fbf9f5] rounded border border-[#e5dac8]">
+                    <div className="text-[10px] text-stone-500">Extra Rental</div>
+                    <div className="font-mono font-bold text-[#24160c]">{formatINR(fin.extensionChargesTotal, fin.extensionChargesTotal % 1 !== 0)}</div>
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
             <div>

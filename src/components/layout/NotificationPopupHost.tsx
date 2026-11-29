@@ -2,13 +2,24 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Bell, AlertTriangle, ExternalLink, X } from 'lucide-react';
+import { Bell, AlertTriangle, ExternalLink, Info, X } from 'lucide-react';
 import { Notification } from '@/lib/schema';
 import { useAuth } from '@/lib/auth/auth-context';
+import { useNotifications } from '@/components/layout/NotificationContext';
 
 const DISMISSED_STORAGE_KEY = 'alokhandwala_dismissed_notif_popups';
-const AUTO_DISMISS_MS = 10_000;
-const POLL_INTERVAL_MS = 20_000;
+
+function getAutoHideMs(type?: Notification['type']): number {
+  if (type === 'URGENT') return 10_000;
+  if (type === 'WARNING') return 8_000;
+  return 6_000;
+}
+
+function getPriorityRank(type?: Notification['type']): number {
+  if (type === 'URGENT') return 0;
+  if (type === 'WARNING') return 1;
+  return 2;
+}
 
 function readDismissedSet(): Set<string> {
   if (typeof window === 'undefined') return new Set();
@@ -24,8 +35,7 @@ function readDismissedSet(): Set<string> {
 function persistDismissedSet(set: Set<string>) {
   if (typeof window === 'undefined') return;
   try {
-    // Keep at most the latest 200 dismissed IDs to avoid unbounded growth
-    const arr = Array.from(set).slice(-200);
+    const arr = Array.from(set).slice(-250);
     localStorage.setItem(DISMISSED_STORAGE_KEY, JSON.stringify(arr));
   } catch {
     // Ignore storage quota errors
@@ -35,94 +45,130 @@ function persistDismissedSet(set: Set<string>) {
 export function NotificationPopupHost() {
   const router = useRouter();
   const { currentUser, isAuthenticated } = useAuth();
-  const [popups, setPopups] = useState<Notification[]>([]);
+  const { notifications } = useNotifications();
+  const [activeToasts, setActiveToasts] = useState<Notification[]>([]);
+  const [queueCount, setQueueCount] = useState(0);
+  const [isMobileViewport, setIsMobileViewport] = useState(false);
+
+  const queueRef = useRef<Notification[]>([]);
   const shownInSessionRef = useRef<Set<string>>(new Set());
   const timersRef = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
-  const dismissPopup = useCallback((id: string, rememberPermanent = true) => {
-    const existingTimer = timersRef.current.get(id);
-    if (existingTimer) {
-      clearTimeout(existingTimer);
-      timersRef.current.delete(id);
-    }
-    if (rememberPermanent) {
-      const dismissed = readDismissedSet();
-      dismissed.add(id);
-      persistDismissedSet(dismissed);
-    }
-    setPopups((prev) => prev.filter((p) => p.id !== id));
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsMobileViewport(window.innerWidth < 768);
+    };
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
   }, []);
 
+  const maxVisible = isMobileViewport ? 1 : 2;
+
   const scheduleAutoHide = useCallback(
-    (id: string) => {
-      if (timersRef.current.has(id)) return;
+    (notif: Notification, onExpire: (id: string) => void) => {
+      if (timersRef.current.has(notif.id)) return;
       const timer = setTimeout(() => {
-        timersRef.current.delete(id);
-        setPopups((prev) => prev.filter((p) => p.id !== id));
-      }, AUTO_DISMISS_MS);
-      timersRef.current.set(id, timer);
+        timersRef.current.delete(notif.id);
+        onExpire(notif.id);
+      }, getAutoHideMs(notif.type));
+      timersRef.current.set(notif.id, timer);
     },
     []
   );
 
-  const pollNotifications = useCallback(async () => {
-    if (!isAuthenticated || !currentUser?.id) return;
-    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'SUPERVISOR') return;
-
-    try {
-      const params = new URLSearchParams({
-        role: currentUser.role,
-        userId: currentUser.id,
-      });
-      const res = await fetch(`/api/notifications?${params.toString()}`, {
-        cache: 'no-store',
-      });
-      if (!res.ok) return;
-      const json = await res.json();
-      if (!json.success || !Array.isArray(json.data)) return;
-
-      const dismissed = readDismissedSet();
-      const unseenUnread: Notification[] = [];
-
-      for (const n of json.data as Notification[]) {
-        if (n.isRead) continue;
-        if (dismissed.has(n.id)) continue;
-        if (shownInSessionRef.current.has(n.id)) continue;
-        unseenUnread.push(n);
+  const promoteFromQueue = useCallback(
+    (prevActive: Notification[], limit: number): Notification[] => {
+      const nextActive = [...prevActive];
+      while (nextActive.length < limit && queueRef.current.length > 0) {
+        const nextItem = queueRef.current.shift()!;
+        if (!nextActive.some((t) => t.id === nextItem.id)) {
+          nextActive.push(nextItem);
+        }
       }
+      setQueueCount(queueRef.current.length);
+      return nextActive;
+    },
+    []
+  );
 
-      if (unseenUnread.length > 0) {
-        const batch = unseenUnread.slice(0, 4);
-        batch.forEach((n) => {
-          shownInSessionRef.current.add(n.id);
-          scheduleAutoHide(n.id);
-        });
-        setPopups((prev) => {
-          const existingIds = new Set(prev.map((p) => p.id));
-          const fresh = batch.filter((n) => !existingIds.has(n.id));
-          return [...fresh, ...prev].slice(0, 5);
-        });
+  const removeToast = useCallback(
+    (id: string, rememberPermanent = true) => {
+      const existingTimer = timersRef.current.get(id);
+      if (existingTimer) {
+        clearTimeout(existingTimer);
+        timersRef.current.delete(id);
       }
-    } catch {
-      // Ignore transient polling failures
-    }
-  }, [isAuthenticated, currentUser?.id, currentUser?.role, scheduleAutoHide]);
+      if (rememberPermanent) {
+        const dismissed = readDismissedSet();
+        dismissed.add(id);
+        persistDismissedSet(dismissed);
+      }
+      setActiveToasts((prev) => {
+        const filtered = prev.filter((p) => p.id !== id);
+        return promoteFromQueue(filtered, maxVisible);
+      });
+    },
+    [maxVisible, promoteFromQueue]
+  );
+
+  // Schedule auto-hide for any active toast that doesn't have a timer yet
+  useEffect(() => {
+    activeToasts.forEach((toast) => {
+      scheduleAutoHide(toast, (id) => removeToast(id, false));
+    });
+  }, [activeToasts, scheduleAutoHide, removeToast]);
+
+  // Trim active toasts back to queue if viewport shrinks to mobile
+  useEffect(() => {
+    setActiveToasts((prev) => {
+      if (prev.length <= maxVisible) {
+        return promoteFromQueue(prev, maxVisible);
+      }
+      const kept = prev.slice(0, maxVisible);
+      const overflow = prev.slice(maxVisible);
+      overflow.forEach((item) => {
+        const t = timersRef.current.get(item.id);
+        if (t) {
+          clearTimeout(t);
+          timersRef.current.delete(item.id);
+        }
+      });
+      queueRef.current = [...overflow, ...queueRef.current];
+      setQueueCount(queueRef.current.length);
+      return kept;
+    });
+  }, [maxVisible, promoteFromQueue]);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
-    pollNotifications();
-    const interval = setInterval(pollNotifications, POLL_INTERVAL_MS);
-    const onFocus = () => pollNotifications();
-    const onUpdated = () => pollNotifications();
-    window.addEventListener('focus', onFocus);
-    window.addEventListener('notifications-updated', onUpdated);
+    if (!isAuthenticated || !currentUser?.id) return;
+    if (currentUser.role !== 'ADMIN' && currentUser.role !== 'SUPERVISOR') return;
+    if (!Array.isArray(notifications) || notifications.length === 0) return;
 
-    return () => {
-      clearInterval(interval);
-      window.removeEventListener('focus', onFocus);
-      window.removeEventListener('notifications-updated', onUpdated);
-    };
-  }, [isAuthenticated, pollNotifications]);
+    const dismissed = readDismissedSet();
+    const freshUnread: Notification[] = [];
+
+    for (const n of notifications) {
+      if (n.isRead) continue;
+      if (dismissed.has(n.id)) continue;
+      if (shownInSessionRef.current.has(n.id)) continue;
+      if (queueRef.current.some((q) => q.id === n.id)) continue;
+      freshUnread.push(n);
+    }
+
+    if (freshUnread.length > 0) {
+      freshUnread.sort((a, b) => {
+        const pDiff = getPriorityRank(a.type) - getPriorityRank(b.type);
+        if (pDiff !== 0) return pDiff;
+        return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+      });
+
+      freshUnread.forEach((n) => shownInSessionRef.current.add(n.id));
+      queueRef.current = [...queueRef.current, ...freshUnread];
+
+      setActiveToasts((prev) => promoteFromQueue(prev, maxVisible));
+    }
+  }, [isAuthenticated, currentUser?.id, currentUser?.role, notifications, maxVisible, promoteFromQueue]);
 
   useEffect(() => {
     return () => {
@@ -132,13 +178,14 @@ export function NotificationPopupHost() {
   }, []);
 
   const handleViewNotification = async (notif: Notification) => {
-    dismissPopup(notif.id, true);
+    removeToast(notif.id, true);
     try {
       await fetch('/api/notifications', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           notificationId: notif.id,
+          isRead: true,
           role: currentUser?.role,
           userId: currentUser?.id,
         }),
@@ -155,16 +202,18 @@ export function NotificationPopupHost() {
     }
   };
 
-  if (popups.length === 0) return null;
+  if (activeToasts.length === 0) return null;
 
   return (
     <div
-      className="fixed bottom-4 right-4 z-50 flex flex-col gap-2.5 w-[calc(100vw-2rem)] max-w-sm pointer-events-none"
+      className="fixed top-16 left-3 right-3 md:top-20 md:right-5 md:left-auto md:w-[360px] md:max-w-sm z-40 flex flex-col gap-2 pointer-events-none"
       aria-live="polite"
     >
-      {popups.map((notif) => {
+      {activeToasts.map((notif) => {
         const isUrgent = notif.type === 'URGENT';
         const isWarning = notif.type === 'WARNING';
+        const priorityLabel = isUrgent ? 'Critical' : isWarning ? 'Warning' : 'Info';
+
         return (
           <div
             key={notif.id}
@@ -175,56 +224,94 @@ export function NotificationPopupHost() {
                 timersRef.current.delete(notif.id);
               }
             }}
-            onMouseLeave={() => scheduleAutoHide(notif.id)}
-            className="pointer-events-auto bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden animate-in slide-in-from-bottom-3 fade-in duration-200"
+            onMouseLeave={() => scheduleAutoHide(notif, (id) => removeToast(id, false))}
+            className={`pointer-events-auto bg-white rounded-lg border shadow-lg overflow-hidden animate-in slide-in-from-top-2 fade-in duration-200 ${
+              isUrgent
+                ? 'border-[#6b1d2f]/60'
+                : isWarning
+                ? 'border-[#c79e7c]'
+                : 'border-[#d6c7b2]'
+            }`}
           >
+            {/* Compact Header */}
             <div
-              className={`px-3.5 py-2 flex items-center justify-between gap-2 text-xs ${
+              className={`px-3 py-1.5 flex items-center justify-between gap-2 text-[11px] ${
                 isUrgent
-                  ? 'bg-[#5c1622] text-white'
-                  : 'bg-[#24160c] text-[#f7f2eb]'
+                  ? 'bg-[#6b1d2f] text-white'
+                  : isWarning
+                  ? 'bg-[#24160c] text-[#f3c669]'
+                  : 'bg-[#382315] text-[#fdf8f4]'
               }`}
             >
-              <div className="flex items-center gap-2 min-w-0">
+              <div className="flex items-center gap-1.5 min-w-0">
                 {isUrgent || isWarning ? (
-                  <AlertTriangle className="w-3.5 h-3.5 text-[#c79e7c] shrink-0" />
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                 ) : (
-                  <Bell className="w-3.5 h-3.5 text-[#c79e7c] shrink-0" />
+                  <Info className="w-3.5 h-3.5 shrink-0" />
                 )}
                 <span className="font-bold truncate">{notif.title}</span>
+                <span
+                  className={`px-1.5 py-0.2 rounded text-[9px] font-bold uppercase tracking-wider shrink-0 ${
+                    isUrgent
+                      ? 'bg-white/20 text-white'
+                      : isWarning
+                      ? 'bg-[#f3c669]/20 text-[#f3c669]'
+                      : 'bg-white/15 text-[#f7f2eb]'
+                  }`}
+                >
+                  {priorityLabel}
+                </span>
               </div>
-              <button
-                type="button"
-                onClick={() => dismissPopup(notif.id, true)}
-                aria-label="Dismiss notification"
-                className="p-0.5 rounded text-stone-300 hover:text-white cursor-pointer shrink-0"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-
-            <div className="p-3.5 bg-[#fbf9f5] space-y-2.5 text-xs">
-              {notif.projectCode && (
-                <div className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white border border-[#e5dac8] font-mono font-bold text-[11px] text-[#4d301c]">
-                  <span>Project {notif.projectCode}</span>
-                </div>
-              )}
-              <p className="text-[#24160c] leading-relaxed">{notif.message}</p>
-
-              <div className="flex items-center justify-end gap-2 pt-1">
+              <div className="flex items-center gap-1.5 shrink-0">
+                {queueCount > 0 && (
+                  <span className="px-1.5 py-0.2 rounded-full bg-black/25 text-[9px] font-mono font-bold">
+                    +{queueCount}
+                  </span>
+                )}
                 <button
                   type="button"
-                  onClick={() => dismissPopup(notif.id, true)}
-                  className="px-3 py-1.5 rounded-md border border-[#d6c7b2] bg-white hover:bg-[#f7f2eb] text-[#4d301c] font-semibold text-[11px] transition cursor-pointer"
+                  onClick={() => removeToast(notif.id, true)}
+                  aria-label="Dismiss notification"
+                  className="p-1 -mr-1 rounded text-white/80 hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            {/* Compact Body */}
+            <div className="px-3 py-2 bg-[#fbf9f5] space-y-1.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                {notif.projectCode ? (
+                  <span className="inline-flex items-center px-1.5 py-0.5 rounded bg-white border border-[#e5dac8] font-mono font-bold text-[10px] text-[#4d301c]">
+                    Project: {notif.projectCode}
+                  </span>
+                ) : (
+                  <span className="inline-flex items-center gap-1 text-[10px] font-semibold text-[#7d6553]">
+                    <Bell className="w-3 h-3" />
+                    System Alert
+                  </span>
+                )}
+              </div>
+
+              <p className="text-[11px] text-[#24160c] leading-snug line-clamp-2 break-words">
+                {notif.message}
+              </p>
+
+              <div className="flex items-center justify-end gap-2 pt-0.5">
+                <button
+                  type="button"
+                  onClick={() => removeToast(notif.id, true)}
+                  className="px-2.5 py-1 rounded border border-[#d6c7b2] bg-white hover:bg-[#f4ece1] text-[#4d301c] font-semibold text-[11px] transition cursor-pointer"
                 >
                   Dismiss
                 </button>
                 <button
                   type="button"
                   onClick={() => handleViewNotification(notif)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-md bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] font-bold text-[11px] transition cursor-pointer"
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-[#24160c] hover:bg-[#382315] text-[#f3c669] font-bold text-[11px] transition cursor-pointer"
                 >
-                  <span>{notif.entityType === 'PROJECT' && notif.entityId ? 'View Project' : 'View'}</span>
+                  <span>{notif.entityType === 'PROJECT' && notif.entityId ? 'View Project' : 'Open'}</span>
                   <ExternalLink className="w-3 h-3" />
                 </button>
               </div>
@@ -235,4 +322,3 @@ export function NotificationPopupHost() {
     </div>
   );
 }
-

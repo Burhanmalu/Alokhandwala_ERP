@@ -42,16 +42,515 @@ export function isReceivableEligibleProjectStatus(status?: string | null): boole
   return RECEIVABLE_ELIGIBLE_PROJECT_STATUSES.has(status);
 }
 
+export function computeProjectFinancialSummary(project: {
+  scaffoldingItems?: Array<{
+    id?: string;
+    scaffoldingNumber?: number;
+    label?: string;
+    amount?: number;
+    receivedAmount?: number;
+  }>;
+  scaffoldingPayments?: Array<{
+    scaffoldingId?: string;
+    chargeCategory?: 'SCAFFOLDING' | 'BUFFER_PERIOD' | 'EXTEND_RENTAL';
+    amount?: number;
+    isReversed?: boolean;
+  }>;
+  vehicleCharges?: number;
+  bufferChargesTotal?: number;
+  extensionChargesTotal?: number;
+  otherAdditionalCharges?: number;
+  totalAmount?: number;
+  agreedProjectPrice?: number;
+  quotationAmount?: number;
+  paymentReceived?: number;
+  advancePaidAmount?: number;
+}) {
+  const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+  const items = Array.isArray(project.scaffoldingItems) ? project.scaffoldingItems : [];
+  const payments = Array.isArray(project.scaffoldingPayments) ? project.scaffoldingPayments : [];
+  const activePayments = payments.filter((p) => !p?.isReversed);
+  const vehicleCharges = 0; // Vehicle charges removed from financial calculations
+  const bufferChargesTotal = Math.max(0, round2(Number(project.bufferChargesTotal) || 0));
+  const extensionChargesTotal = Math.max(0, round2(Number(project.extensionChargesTotal) || 0));
+  const otherAdditionalCharges = Math.max(0, round2(Number(project.otherAdditionalCharges) || 0));
+
+  const bufferPaidTotal = round2(
+    activePayments
+      .filter((p) => p.chargeCategory === 'BUFFER_PERIOD')
+      .reduce((sum, p) => sum + Math.max(0, Number(p.amount) || 0), 0)
+  );
+  const bufferBalanceTotal = Math.max(0, round2(bufferChargesTotal - bufferPaidTotal));
+
+  const extensionPaidTotal = round2(
+    activePayments
+      .filter((p) => p.chargeCategory === 'EXTEND_RENTAL')
+      .reduce((sum, p) => sum + Math.max(0, Number(p.amount) || 0), 0)
+  );
+  const extensionBalanceTotal = Math.max(0, round2(extensionChargesTotal - extensionPaidTotal));
+
+  if (items.length > 0) {
+    const totalScaffoldingAmount = round2(
+      items.reduce((sum, item) => sum + Math.max(0, Number(item.amount) || 0), 0)
+    );
+    const totalScaffoldingReceived = round2(
+      items.reduce((sum, item) => sum + Math.max(0, Number(item.receivedAmount) || 0), 0)
+    );
+    const totalScaffoldingBalance = round2(
+      items.reduce(
+        (sum, item) =>
+          sum + Math.max(0, round2((Number(item.amount) || 0) - (Number(item.receivedAmount) || 0))),
+        0
+      )
+    );
+    const totalAgreedAmount = round2(
+      totalScaffoldingAmount +
+      bufferChargesTotal +
+      extensionChargesTotal +
+      otherAdditionalCharges
+    );
+    const totalReceived = round2(totalScaffoldingReceived + bufferPaidTotal + extensionPaidTotal);
+    const totalBalance = Math.max(0, round2(totalAgreedAmount - totalReceived));
+
+    return {
+      hasScaffoldingBreakdown: true,
+      scaffoldingCount: items.length,
+      totalScaffoldingAmount,
+      totalScaffoldingReceived,
+      totalScaffoldingBalance,
+      vehicleCharges,
+      bufferChargesTotal,
+      bufferPaidTotal,
+      bufferBalanceTotal,
+      extensionChargesTotal,
+      extensionPaidTotal,
+      extensionBalanceTotal,
+      otherAdditionalCharges,
+      totalAgreedAmount,
+      totalReceived,
+      totalBalance,
+    };
+  }
+
+  const totalAgreedAmount = Math.max(
+    0,
+    round2(Number(project.totalAmount ?? project.agreedProjectPrice ?? project.quotationAmount ?? 0))
+  );
+  const totalReceived = Math.max(
+    0,
+    round2(Number(project.paymentReceived ?? project.advancePaidAmount ?? 0))
+  );
+  const totalBalance = Math.max(0, round2(totalAgreedAmount - totalReceived));
+
+  return {
+    hasScaffoldingBreakdown: false,
+    scaffoldingCount: 0,
+    totalScaffoldingAmount: totalAgreedAmount,
+    totalScaffoldingReceived: totalReceived,
+    totalScaffoldingBalance: totalBalance,
+    vehicleCharges,
+    bufferChargesTotal,
+    bufferPaidTotal,
+    bufferBalanceTotal,
+    extensionChargesTotal,
+    extensionPaidTotal,
+    extensionBalanceTotal,
+    otherAdditionalCharges,
+    totalAgreedAmount,
+    totalReceived,
+    totalBalance,
+  };
+}
+
 export function getProjectOutstandingBalance(project: {
+  scaffoldingItems?: Array<{ amount?: number; receivedAmount?: number }>;
+  vehicleCharges?: number;
+  bufferChargesTotal?: number;
+  extensionChargesTotal?: number;
+  otherAdditionalCharges?: number;
   totalAmount?: number;
   agreedProjectPrice?: number;
   quotationAmount?: number;
   paymentReceived?: number;
   advancePaidAmount?: number;
 }): number {
-  const total = Number(project.totalAmount ?? project.agreedProjectPrice ?? project.quotationAmount ?? 0);
-  const received = Number(project.paymentReceived ?? project.advancePaidAmount ?? 0);
-  return Math.max(0, Math.round((total - received) * 100) / 100);
+  return computeProjectFinancialSummary(project).totalBalance;
+}
+
+export interface CommonScaffoldingAllocationRow {
+  scaffoldingId: string;
+  scaffoldingNumber: number;
+  scaffoldingLabel: string;
+  currentBalance: number;
+  allocatedAmount: number;
+  newBalance: number;
+}
+
+export interface CommonScaffoldingAllocationResult {
+  paymentAmount: number;
+  totalEligibleBalance: number;
+  totalAllocated: number;
+  remainingOutstanding: number;
+  exceedsMax: boolean;
+  allocations: CommonScaffoldingAllocationRow[];
+}
+
+/**
+ * Fair, capped equal distribution of a customer payment across all scaffolding units
+ * with outstanding balance > 0 (working in integer paise for exact decimal accuracy).
+ */
+export function computeCommonScaffoldingAllocation(
+  items: Array<{
+    id: string;
+    scaffoldingNumber?: number;
+    label?: string;
+    amount?: number;
+    receivedAmount?: number;
+  }>,
+  paymentAmount: number
+): CommonScaffoldingAllocationResult {
+  const toPaise = (v: number) => Math.max(0, Math.round((Number(v) || 0) * 100));
+  const fromPaise = (p: number) => Math.round(p) / 100;
+
+  const normalized = (items || []).map((it, idx) => {
+    const amtP = toPaise(Number(it.amount) || 0);
+    const recP = toPaise(Number(it.receivedAmount) || 0);
+    const balP = Math.max(0, amtP - recP);
+    return {
+      scaffoldingId: it.id,
+      scaffoldingNumber: it.scaffoldingNumber || idx + 1,
+      scaffoldingLabel: it.label || `Scaffolding ${it.scaffoldingNumber || idx + 1}`,
+      balPaise: balP,
+      allocatedPaise: 0,
+    };
+  });
+
+  const totalEligiblePaise = normalized.reduce((s, r) => s + r.balPaise, 0);
+  const paymentPaise = toPaise(paymentAmount);
+  const exceedsMax = paymentPaise > totalEligiblePaise;
+
+  let remainingToDistribute = Math.min(paymentPaise, totalEligiblePaise);
+
+  while (remainingToDistribute > 0) {
+    const eligible = normalized.filter((r) => r.balPaise - r.allocatedPaise > 0);
+    if (eligible.length === 0) break;
+
+    const equalShare = Math.floor(remainingToDistribute / eligible.length);
+    if (equalShare === 0) {
+      // Distribute remaining odd paise (<= eligible.length - 1) 1 paisa at a time
+      for (const unit of eligible) {
+        if (remainingToDistribute <= 0) break;
+        if (unit.balPaise - unit.allocatedPaise > 0) {
+          unit.allocatedPaise += 1;
+          remainingToDistribute -= 1;
+        }
+      }
+      break;
+    }
+
+    let distributedInRound = 0;
+    for (const unit of eligible) {
+      const cap = unit.balPaise - unit.allocatedPaise;
+      const give = Math.min(cap, equalShare);
+      unit.allocatedPaise += give;
+      remainingToDistribute -= give;
+      distributedInRound += give;
+    }
+    if (distributedInRound === 0) break;
+  }
+
+  const totalAllocatedPaise = normalized.reduce((s, r) => s + r.allocatedPaise, 0);
+
+  return {
+    paymentAmount: fromPaise(paymentPaise),
+    totalEligibleBalance: fromPaise(totalEligiblePaise),
+    totalAllocated: fromPaise(totalAllocatedPaise),
+    remainingOutstanding: fromPaise(Math.max(0, totalEligiblePaise - totalAllocatedPaise)),
+    exceedsMax,
+    allocations: normalized.map((r) => ({
+      scaffoldingId: r.scaffoldingId,
+      scaffoldingNumber: r.scaffoldingNumber,
+      scaffoldingLabel: r.scaffoldingLabel,
+      currentBalance: fromPaise(r.balPaise),
+      allocatedAmount: fromPaise(r.allocatedPaise),
+      newBalance: fromPaise(Math.max(0, r.balPaise - r.allocatedPaise)),
+    })),
+  };
+}
+
+/**
+ * Divide an amount equally across N selected scaffolding IDs in integer paise,
+ * allocating any rounding difference to the FINAL selected unit so sum === totalAmount exactly.
+ * Example: 5000 across 3 -> [1666.67, 1666.67, 1666.66]
+ */
+export function splitAmountEquallyAcrossIds(
+  ids: string[],
+  totalAmount: number
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!ids || ids.length === 0) return result;
+  const totalPaise = Math.max(0, Math.round((Number(totalAmount) || 0) * 100));
+  if (ids.length === 1) {
+    result[ids[0]] = totalPaise / 100;
+    return result;
+  }
+  const perUnitRounded = Math.round(totalPaise / ids.length);
+  let allocatedSoFar = 0;
+  for (let i = 0; i < ids.length; i++) {
+    if (i === ids.length - 1) {
+      result[ids[i]] = Math.max(0, totalPaise - allocatedSoFar) / 100;
+    } else {
+      const give = Math.min(perUnitRounded, Math.max(0, totalPaise - allocatedSoFar));
+      result[ids[i]] = give / 100;
+      allocatedSoFar += give;
+    }
+  }
+  return result;
+}
+
+/**
+ * Compute previous financial totals for ONLY the selected scaffolding IDs.
+ * Never includes unselected scaffolding units.
+ */
+export function computeSelectedUnitsFinancialSummary(
+  project: {
+    scaffoldingItems?: Array<{
+      id: string;
+      amount?: number;
+      receivedAmount?: number;
+      bufferCharges?: number;
+      bufferPaidAmount?: number;
+      extraRentalCharges?: number;
+      rentalPaidAmount?: number;
+    }>;
+    totalAmount?: number;
+    agreedProjectPrice?: number;
+    quotationAmount?: number;
+    paymentReceived?: number;
+    advancePaidAmount?: number;
+  },
+  selectedIds: string[]
+) {
+  const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+  const items = Array.isArray(project.scaffoldingItems) ? project.scaffoldingItems : [];
+  if (items.length === 0) {
+    const fin = computeProjectFinancialSummary(project);
+    return {
+      totalAgreed: fin.totalAgreedAmount,
+      totalReceived: fin.totalReceived,
+      totalOutstanding: fin.totalBalance,
+    };
+  }
+  const selectedSet = new Set(selectedIds);
+  const selected = items.filter((it) => selectedSet.has(it.id));
+  const totalAgreed = round2(
+    selected.reduce(
+      (s, it) =>
+        s +
+        Math.max(0, Number(it.amount) || 0) +
+        Math.max(0, Number(it.bufferCharges) || 0) +
+        Math.max(0, Number(it.extraRentalCharges) || 0),
+      0
+    )
+  );
+  const totalReceived = round2(
+    selected.reduce(
+      (s, it) =>
+        s +
+        Math.max(0, Number(it.receivedAmount) || 0) +
+        Math.max(0, Number(it.bufferPaidAmount) || 0) +
+        Math.max(0, Number(it.rentalPaidAmount) || 0),
+      0
+    )
+  );
+  const totalOutstanding = Math.max(0, round2(totalAgreed - totalReceived));
+  return { totalAgreed, totalReceived, totalOutstanding };
+}
+
+/**
+ * Distribute a new received amount equally across selected scaffoldings,
+ * capping each unit at its (previousOutstanding + newCharge) so no balance ever goes negative.
+ */
+export function distributeSelectedReceivedAmount(
+  units: Array<{ id: string; maxCollectible: number }>,
+  totalReceived: number
+): Record<string, number> {
+  const result: Record<string, number> = {};
+  if (!units || units.length === 0) return result;
+  const toPaise = (v: number) => Math.max(0, Math.round((Number(v) || 0) * 100));
+
+  const state = units.map((u) => ({
+    id: u.id,
+    capP: toPaise(u.maxCollectible),
+    allocP: 0,
+  }));
+  const totalCapP = state.reduce((s, u) => s + u.capP, 0);
+  let rem = Math.min(toPaise(totalReceived), totalCapP);
+
+  while (rem > 0) {
+    const eligible = state.filter((u) => u.capP - u.allocP > 0);
+    if (eligible.length === 0) break;
+    const share = Math.floor(rem / eligible.length);
+    if (share === 0) {
+      for (const u of eligible) {
+        if (rem <= 0) break;
+        if (u.capP - u.allocP > 0) {
+          u.allocP += 1;
+          rem -= 1;
+        }
+      }
+      break;
+    }
+    let moved = 0;
+    for (const u of eligible) {
+      const give = Math.min(u.capP - u.allocP, share);
+      u.allocP += give;
+      rem -= give;
+      moved += give;
+    }
+    if (moved === 0) break;
+  }
+
+  for (const u of state) {
+    result[u.id] = u.allocP / 100;
+  }
+  return result;
+}
+
+/**
+ * Compute per-scaffolding Total Received and Total Overdue across Base, Buffer, and Extra Rental.
+ * Vehicle charges are excluded as they are tracked at the project level only.
+ */
+export function computeScaffoldingRowTotals(item: {
+  amount?: number;
+  receivedAmount?: number;
+  bufferCharges?: number;
+  bufferPaidAmount?: number;
+  extraRentalCharges?: number;
+  rentalPaidAmount?: number;
+}): {
+  totalReceived: number;
+  totalOverdue: number;
+} {
+  const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+  const baseAmount = Math.max(0, Number(item.amount) || 0);
+  const baseReceived = Math.max(0, Number(item.receivedAmount) || 0);
+  const bufferCharges = Math.max(0, Number(item.bufferCharges) || 0);
+  const bufferPaid = Math.max(0, Number(item.bufferPaidAmount) || 0);
+  const extraRentalCharges = Math.max(0, Number(item.extraRentalCharges) || 0);
+  const extraRentalPaid = Math.max(0, Number(item.rentalPaidAmount) || 0);
+
+  const totalAgreed = r2(baseAmount + bufferCharges + extraRentalCharges);
+  const totalReceived = r2(baseReceived + bufferPaid + extraRentalPaid);
+  const totalOverdue = Math.max(0, r2(totalAgreed - totalReceived));
+
+  return {
+    totalReceived,
+    totalOverdue,
+  };
+}
+
+/**
+ * Full per-scaffolding financial breakdown across Base, Buffer, and Extra Rental (no vehicle charges).
+ */
+export function getScaffoldingFinancialBreakdown(item: {
+  amount?: number;
+  receivedAmount?: number;
+  bufferCharges?: number;
+  bufferPaidAmount?: number;
+  extraRentalCharges?: number;
+  rentalPaidAmount?: number;
+}) {
+  const r2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+  const baseAmount = Math.max(0, r2(Number(item.amount) || 0));
+  const baseReceived = Math.max(0, r2(Number(item.receivedAmount) || 0));
+  const baseOutstanding = Math.max(0, r2(baseAmount - baseReceived));
+
+  const bufferCharges = Math.max(0, r2(Number(item.bufferCharges) || 0));
+  const bufferReceived = Math.max(0, r2(Number(item.bufferPaidAmount) || 0));
+  const bufferOutstanding = Math.max(0, r2(bufferCharges - bufferReceived));
+
+  const extraRentalCharges = Math.max(0, r2(Number(item.extraRentalCharges) || 0));
+  const extraRentalReceived = Math.max(0, r2(Number(item.rentalPaidAmount) || 0));
+  const extraRentalOutstanding = Math.max(0, r2(extraRentalCharges - extraRentalReceived));
+
+  const totalAgreed = r2(baseAmount + bufferCharges + extraRentalCharges);
+  const totalReceived = r2(baseReceived + bufferReceived + extraRentalReceived);
+  const finalOutstanding = Math.max(0, r2(totalAgreed - totalReceived));
+
+  return {
+    baseAmount,
+    baseReceived,
+    baseOutstanding,
+    bufferCharges,
+    bufferReceived,
+    bufferOutstanding,
+    extraRentalCharges,
+    extraRentalReceived,
+    extraRentalOutstanding,
+    totalAgreed,
+    totalReceived,
+    finalOutstanding,
+  };
+}
+
+/**
+ * Compute per-project dismantling progress & whether any dismantled unit still has unpaid balance.
+ */
+export function getProjectDismantleSummary(project: {
+  status?: string;
+  dismantleStatus?: string;
+  actualDismantlingDate?: string | null;
+  totalAmount?: number;
+  paymentReceived?: number;
+  balanceAmount?: number;
+  scaffoldingItems?: Array<{
+    dismantleStatus?: 'ACTIVE' | 'DISMANTLED';
+    amount?: number;
+    receivedAmount?: number;
+    bufferCharges?: number;
+    bufferPaidAmount?: number;
+    extraRentalCharges?: number;
+    rentalPaidAmount?: number;
+  }>;
+}) {
+  const items = Array.isArray(project.scaffoldingItems) ? project.scaffoldingItems : [];
+  if (items.length === 0) {
+    const isCompleted =
+      project.dismantleStatus === 'COMPLETED' ||
+      project.status === 'CLOSED' ||
+      project.status === 'RETURNED_RECONCILIATION' ||
+      Boolean(project.actualDismantlingDate);
+    const bal = Math.max(
+      0,
+      Math.round(
+        (Number(project.balanceAmount ?? (Number(project.totalAmount || 0) - Number(project.paymentReceived || 0))) || 0) *
+          100
+      ) / 100
+    );
+    return {
+      totalUnits: 0,
+      dismantledCount: 0,
+      activeCount: 0,
+      allDismantled: isCompleted,
+      hasDismantledWithBalance: isCompleted && bal > 0,
+    };
+  }
+
+  const dismantledItems = items.filter((it) => it.dismantleStatus === 'DISMANTLED');
+  const activeCount = items.length - dismantledItems.length;
+  const allDismantled = activeCount === 0 && items.length > 0;
+  const hasDismantledWithBalance = dismantledItems.some(
+    (it) => getScaffoldingFinancialBreakdown(it).finalOutstanding > 0
+  );
+
+  return {
+    totalUnits: items.length,
+    dismantledCount: dismantledItems.length,
+    activeCount,
+    allDismantled,
+    hasDismantledWithBalance,
+  };
 }
 
 export function computeCustomerStatsFromProjects(customerId: string, projects: any[]) {
@@ -521,8 +1020,37 @@ export function getEffectiveRemovalDate(project: {
   removalDate?: string | null;
   rentalEndDate?: string | null;
   actualDismantlingDate?: string | null;
+  scaffoldingItems?: Array<{
+    dismantleStatus?: 'ACTIVE' | 'DISMANTLED';
+    currentRemovalDate?: string | null;
+  }>;
 } | null | undefined): string {
   if (!project) return '';
+  const items = Array.isArray(project.scaffoldingItems) ? project.scaffoldingItems : [];
+  if (items.length > 0) {
+    const activeItems = items.filter((it) => it.dismantleStatus !== 'DISMANTLED');
+    if (activeItems.length > 0) {
+      const activeDates = activeItems
+        .map(
+          (it) =>
+            toDateOnlyString(it.currentRemovalDate) ||
+            toDateOnlyString(project.removalDate) ||
+            toDateOnlyString(project.rentalEndDate)
+        )
+        .filter((d): d is string => Boolean(d));
+      if (activeDates.length > 0) {
+        return activeDates.reduce((min, d) => (d < min ? d : min), activeDates[0]);
+      }
+    } else {
+      return (
+        project.actualDismantlingDate ||
+        project.removalDate ||
+        project.rentalEndDate ||
+        project.bufferEndDate ||
+        ''
+      );
+    }
+  }
   return (
     project.bufferEndDate ||
     project.removalDate ||

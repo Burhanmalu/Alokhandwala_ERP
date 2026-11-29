@@ -41,7 +41,7 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { Project, ProjectStatus } from '@/lib/schema';
-import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus } from '@/lib/formatters';
+import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus, getProjectDismantleSummary } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth/auth-context';
 import { ProjectFormModal } from '@/components/projects/ProjectFormModal';
 
@@ -813,8 +813,15 @@ function ProjectsListContent() {
         ];
       }
       const fin = getProjectFinancials(p);
+      const disSummary = getProjectDismantleSummary(p);
       const removalDateStr = getProjectRemovalDate(p);
-      const remInfo = getRemainingDaysInfo(p.bufferEndDate || removalDateStr, p.status);
+      const effectiveRemDate =
+        p.scaffoldingItems && p.scaffoldingItems.length > 0
+          ? removalDateStr
+          : p.bufferEndDate || removalDateStr;
+      const remInfo = disSummary.allDismantled
+        ? { label: 'Dismantled' }
+        : getRemainingDaysInfo(effectiveRemDate, p.status);
       return [
         p.projectCode,
         `"${p.customerName}"`,
@@ -1217,12 +1224,17 @@ function ProjectsListContent() {
               const installDate = getProjectInstallDate(p);
               const removalDate = getProjectRemovalDate(p);
               const fin = getProjectFinancials(p);
+              const disSummary = getProjectDismantleSummary(p);
               const isDismantleCompleted =
-                p.dismantleStatus === 'COMPLETED' ||
-                p.status === 'CLOSED' ||
-                p.status === 'RETURNED_RECONCILIATION' ||
-                Boolean(p.actualDismantlingDate);
-              const rowHighlightClass = isDismantleCompleted
+                disSummary.totalUnits > 0
+                  ? disSummary.allDismantled
+                  : p.dismantleStatus === 'COMPLETED' ||
+                    p.status === 'CLOSED' ||
+                    p.status === 'RETURNED_RECONCILIATION' ||
+                    Boolean(p.actualDismantlingDate);
+              const rowHighlightClass = disSummary.hasDismantledWithBalance
+                ? 'bg-rose-50/85'
+                : isDismantleCompleted
                 ? fin.balance > 0
                   ? 'bg-rose-50/85'
                   : 'bg-emerald-50/85'
@@ -1230,14 +1242,21 @@ function ProjectsListContent() {
 
               return (
                 <div key={p.id} className={`p-4 space-y-3 text-xs ${rowHighlightClass}`}>
-                  <div className="flex items-center justify-between">
+                  <div className="flex items-center justify-between gap-2">
                     <Link href={`/projects/${p.id}`} className="font-mono font-bold text-[#24160c] text-sm hover:underline">
                       {p.projectCode}
                     </Link>
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
-                      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
-                      <span>{badge.label}</span>
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
+                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
+                        <span>{badge.label}</span>
+                      </span>
+                      {disSummary.dismantledCount > 0 && !disSummary.allDismantled && (
+                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                          {disSummary.dismantledCount} / {disSummary.totalUnits} Dismantled
+                        </span>
+                      )}
+                    </div>
                   </div>
 
                   <div>
@@ -1306,7 +1325,22 @@ function ProjectsListContent() {
                         </span>
                       </div>
                       {(() => {
-                        const remInfo = getRemainingDaysInfo(p.bufferEndDate || removalDate, p.status);
+                        if (disSummary.allDismantled) {
+                          return (
+                            <div className="col-span-2 flex items-center justify-between pt-1">
+                              <span className="text-stone-400">Remaining Days:</span>
+                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold border bg-stone-100 text-stone-700 border-stone-300">
+                                <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                                <span>Dismantled</span>
+                              </span>
+                            </div>
+                          );
+                        }
+                        const effectiveRem =
+                          p.scaffoldingItems && p.scaffoldingItems.length > 0
+                            ? removalDate
+                            : p.bufferEndDate || removalDate;
+                        const remInfo = getRemainingDaysInfo(effectiveRem, p.status);
                         return (
                           <div className="col-span-2 flex items-center justify-between pt-1">
                             <span className="text-stone-400">Remaining Days:</span>
@@ -1507,12 +1541,17 @@ function ProjectsListContent() {
                     );
                   }
 
+                  const disSummary = getProjectDismantleSummary(p);
                   const isDismantleCompleted =
-                    p.dismantleStatus === 'COMPLETED' ||
-                    p.status === 'CLOSED' ||
-                    p.status === 'RETURNED_RECONCILIATION' ||
-                    Boolean(p.actualDismantlingDate);
-                  const rowHighlightClass = isDismantleCompleted
+                    disSummary.totalUnits > 0
+                      ? disSummary.allDismantled
+                      : p.dismantleStatus === 'COMPLETED' ||
+                        p.status === 'CLOSED' ||
+                        p.status === 'RETURNED_RECONCILIATION' ||
+                        Boolean(p.actualDismantlingDate);
+                  const rowHighlightClass = disSummary.hasDismantledWithBalance
+                    ? 'bg-rose-50/85 hover:bg-rose-100/80'
+                    : isDismantleCompleted
                     ? fin.balance > 0
                       ? 'bg-rose-50/85 hover:bg-rose-100/80'
                       : 'bg-emerald-50/85 hover:bg-emerald-100/80'
@@ -1581,7 +1620,19 @@ function ProjectsListContent() {
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
                         {(() => {
-                          const remInfo = getRemainingDaysInfo(p.bufferEndDate || removalDate, p.status);
+                          if (disSummary.allDismantled) {
+                            return (
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] font-semibold border bg-stone-100 text-stone-700 border-stone-300">
+                                <span className="w-1.5 h-1.5 rounded-full shrink-0 bg-stone-500" />
+                                <span>Dismantled</span>
+                              </span>
+                            );
+                          }
+                          const effectiveRem =
+                            p.scaffoldingItems && p.scaffoldingItems.length > 0
+                              ? removalDate
+                              : p.bufferEndDate || removalDate;
+                          const remInfo = getRemainingDaysInfo(effectiveRem, p.status);
                           return (
                             <span
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] border ${remInfo.severity === 'danger' || remInfo.severity === 'overdue'
@@ -1601,10 +1652,17 @@ function ProjectsListContent() {
                         })()}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
-                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
-                          <span>{badge.label}</span>
-                        </span>
+                        <div className="flex flex-col items-start gap-1">
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
+                            <span>{badge.label}</span>
+                          </span>
+                          {disSummary.dismantledCount > 0 && !disSummary.allDismantled && (
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
+                              {disSummary.dismantledCount} / {disSummary.totalUnits} Dismantled
+                            </span>
+                          )}
+                        </div>
                       </td>
                       <td className="px-3 py-3 font-mono font-bold text-[#24160c] whitespace-nowrap text-right">
                         {formatINR(fin.total, false)}

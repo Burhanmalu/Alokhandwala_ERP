@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
-    await dbStore.ensureSynced();
+    await dbStore.ensureSynced(false, ['auditLogs']);
     const logs = dbStore.getAuditLogs();
     return NextResponse.json({ success: true, count: logs.length, data: logs });
   } catch (error: any) {

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
+import { classifyDbError } from '@/lib/db/postgres';
 import { customerSchema } from '@/lib/validations';
 import { Customer } from '@/lib/schema';
 import { computeCustomerStatsFromProjects, isEligibleActiveProjectStatus } from '@/lib/formatters';
@@ -7,8 +8,9 @@ import { computeCustomerStatsFromProjects, isEligibleActiveProjectStatus } from 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
+  const startedAt = Date.now();
   try {
-    await dbStore.ensureSynced();
+    await dbStore.ensureSynced(false, ['customers', 'projects']);
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search')?.toLowerCase();
     const eligibleForChallan = searchParams.get('eligibleForChallan') === 'true';
@@ -42,7 +44,12 @@ export async function GET(req: NextRequest) {
 
     return NextResponse.json({ success: true, count: customers.length, data: customers });
   } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const classified = classifyDbError(error);
+    console.error(`[API /api/customers] GET error (${Date.now() - startedAt}ms) [${classified.code}]:`, classified.message);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message },
+      { status: classified.isDbError ? classified.status : 500 }
+    );
   }
 }
 

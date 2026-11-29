@@ -6,13 +6,20 @@ import {
   InventoryTransaction, 
   Project, 
   ProjectMaterialRequirement,
-  RemovalRequest
+  RemovalRequest,
+  ScaffoldingPaymentTransaction,
 } from '../schema';
 import { ProjectService } from './project-service';
 import { ReminderService } from './reminder-service';
-import { computeCustomerStatsFromProjects } from '../formatters';
+import {
+  computeCustomerStatsFromProjects,
+  computeProjectFinancialSummary,
+  getEffectiveRemovalDate,
+  getProjectDismantleSummary,
+  getScaffoldingFinancialBreakdown,
+  verifyProjectChallanReconciliation,
+} from '../formatters';
 import { OFFICIAL_TERMS_AND_CONDITIONS, DEFAULT_PAYMENT_TERMS_TEXT } from '../constants/terms-and-conditions';
-import { verifyProjectChallanReconciliation } from '../formatters';
 
 export class InventoryService {
   /**
@@ -894,6 +901,9 @@ export class InventoryService {
       }
 
       // Project status transition: RETURNED_RECONCILIATION -> or CLOSED
+      if (project.status !== 'CLOSED' && project.status !== 'RETURNED_RECONCILIATION') {
+        project.previousActiveStatus = project.status;
+      }
       project.actualDismantlingDate = data.actualDismantlingDate;
       project.dismantleStatus = 'COMPLETED';
       project.status = hasDiscrepancy ? 'RETURNED_RECONCILIATION' : 'CLOSED';
@@ -957,6 +967,312 @@ export class InventoryService {
       }
 
       return { removalRequest, transaction, project };
+    });
+  }
+
+  /**
+   * Scaffolding-wise dismantling & financial settlement.
+   * Marks only the selected scaffolding units as DISMANTLED, records optional
+   * full/partial balance payments split cleanly across Base -> Buffer -> Extra Rental,
+   * recalculates project removal date as MIN(currentRemovalDate of remaining active units),
+   * and keeps the project open until EVERY scaffolding unit is dismantled.
+   */
+  public static async dismantleScaffoldings(data: {
+    projectId: string;
+    scaffoldingEntries: Array<{
+      scaffoldingId: string;
+      actualDismantlingDate: string;
+      supervisorId?: string;
+      supervisorName?: string;
+      reconciliationNotes?: string;
+      paymentAmount?: number;
+      paymentDate?: string;
+      paymentMode?: 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE';
+      transactionReference?: string;
+      paymentRemarks?: string;
+    }>;
+    actorId?: string;
+    actorName?: string;
+  }) {
+    const round2 = (n: number) => Math.round((Number(n) || 0) * 100) / 100;
+
+    return dbStore.transaction(async (state) => {
+      const project = state.projects.find((p) => p.id === data.projectId);
+      if (!project) throw new Error('Project not found');
+
+      if (!project.scaffoldingItems || project.scaffoldingItems.length === 0) {
+        throw new Error('This project has no scaffolding units configured for scaffolding-wise dismantling.');
+      }
+
+      const reconciliation = verifyProjectChallanReconciliation(project, state.challans || []);
+      if (!reconciliation.allowed) {
+        const pendingSummary = reconciliation.pendingMaterials
+          .map((m) => `${m.materialName}${m.itemCode ? ` (${m.itemCode})` : ''} – ${m.remaining} ${m.unit}`)
+          .join(', ');
+        throw new Error(
+          `Cannot Dismantle Project: ${pendingSummary} still pending at site. Complete material reconciliation in the Challan module before dismantling.`
+        );
+      }
+
+      const now = new Date().toISOString();
+      const actorId = data.actorId || 'usr-admin';
+      const actorName = data.actorName || 'System Admin';
+      const prevStatus = project.status;
+      const prevBalance = round2(
+        Number(
+          project.balanceAmount ??
+            Math.max(
+              0,
+              Number(project.totalAmount ?? project.agreedProjectPrice ?? 0) -
+                Number(project.paymentReceived ?? project.advancePaidAmount ?? 0)
+            )
+        )
+      );
+
+      if (!project.scaffoldingPayments) project.scaffoldingPayments = [];
+      if (!state.activityEvents) state.activityEvents = [];
+      if (!state.notifications) state.notifications = [];
+
+      const seenIds = new Set<string>();
+      const dismantledLabels: string[] = [];
+      let totalPaidNow = 0;
+      let latestDismantleDate = '';
+
+      for (let idx = 0; idx < data.scaffoldingEntries.length; idx++) {
+        const entry = data.scaffoldingEntries[idx];
+        if (seenIds.has(entry.scaffoldingId)) {
+          throw new Error(`Duplicate scaffolding unit in dismantling request: ${entry.scaffoldingId}`);
+        }
+        seenIds.add(entry.scaffoldingId);
+
+        const item = project.scaffoldingItems.find((s) => s.id === entry.scaffoldingId);
+        if (!item) {
+          throw new Error(`Scaffolding unit ${entry.scaffoldingId} not found on this project.`);
+        }
+        if (item.dismantleStatus === 'DISMANTLED') {
+          throw new Error(`${item.label || item.id} is already dismantled.`);
+        }
+
+        const dismantleDate = (entry.actualDismantlingDate || '').slice(0, 10);
+        if (!dismantleDate) {
+          throw new Error(`Actual dismantling date is required for ${item.label || item.id}.`);
+        }
+        if (!latestDismantleDate || dismantleDate > latestDismantleDate) {
+          latestDismantleDate = dismantleDate;
+        }
+
+        const breakdownBefore = getScaffoldingFinancialBreakdown(item);
+        const payNow = round2(Number(entry.paymentAmount) || 0);
+        if (payNow < 0) {
+          throw new Error(`Payment amount cannot be negative for ${item.label || item.id}.`);
+        }
+        if (payNow > round2(breakdownBefore.finalOutstanding + 0.01)) {
+          throw new Error(
+            `Payment amount (₹${payNow.toLocaleString('en-IN')}) cannot exceed outstanding balance (₹${breakdownBefore.finalOutstanding.toLocaleString('en-IN')}) for ${item.label || item.id}.`
+          );
+        }
+
+        if (payNow > 0) {
+          let remainingToAllocate = payNow;
+          const payDate = (entry.paymentDate || dismantleDate || now.slice(0, 10)).slice(0, 10);
+          const payMode = entry.paymentMode || 'CASH';
+          const payRef = entry.transactionReference?.trim() || undefined;
+          const payRemarks =
+            entry.paymentRemarks?.trim() ||
+            `Dismantling settlement payment for ${item.label || `Scaffolding ${item.scaffoldingNumber}`}`;
+
+          // 1. Allocate to Base Outstanding
+          const payToBase = Math.min(remainingToAllocate, breakdownBefore.baseOutstanding);
+          if (payToBase > 0) {
+            item.receivedAmount = round2((Number(item.receivedAmount) || 0) + payToBase);
+            item.balanceAmount = Math.max(0, round2(breakdownBefore.baseAmount - item.receivedAmount));
+            const baseTx: ScaffoldingPaymentTransaction = {
+              id: `spay-dism-base-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+              projectId: project.id,
+              scaffoldingId: item.id,
+              scaffoldingNumber: item.scaffoldingNumber,
+              scaffoldingLabel: item.label,
+              chargeCategory: 'SCAFFOLDING',
+              paymentDate: payDate,
+              amount: payToBase,
+              paymentMode: payMode,
+              transactionReference: payRef,
+              remarks: payRemarks,
+              recordedById: actorId,
+              recordedByName: actorName,
+              createdAt: now,
+            };
+            project.scaffoldingPayments.unshift(baseTx);
+            remainingToAllocate = round2(remainingToAllocate - payToBase);
+          }
+
+          // 2. Allocate to Buffer Outstanding
+          const payToBuf = Math.min(remainingToAllocate, breakdownBefore.bufferOutstanding);
+          if (payToBuf > 0) {
+            item.bufferPaidAmount = round2((Number(item.bufferPaidAmount) || 0) + payToBuf);
+            item.bufferBalanceAmount = Math.max(
+              0,
+              round2((Number(item.bufferCharges) || 0) - item.bufferPaidAmount)
+            );
+            const bufTx: ScaffoldingPaymentTransaction = {
+              id: `spay-dism-buf-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+              projectId: project.id,
+              scaffoldingId: item.id,
+              scaffoldingNumber: item.scaffoldingNumber,
+              scaffoldingLabel: item.label,
+              chargeCategory: 'BUFFER_PERIOD',
+              paymentDate: payDate,
+              amount: payToBuf,
+              paymentMode: payMode,
+              transactionReference: payRef,
+              remarks: payRemarks,
+              recordedById: actorId,
+              recordedByName: actorName,
+              createdAt: now,
+            };
+            project.scaffoldingPayments.unshift(bufTx);
+            remainingToAllocate = round2(remainingToAllocate - payToBuf);
+          }
+
+          // 3. Allocate to Extra Rental Outstanding
+          const payToExt = Math.min(remainingToAllocate, breakdownBefore.extraRentalOutstanding);
+          if (payToExt > 0) {
+            item.rentalPaidAmount = round2((Number(item.rentalPaidAmount) || 0) + payToExt);
+            const totalExtraCharges = Number(item.extraRentalCharges) || 0;
+            item.rentalBalanceAmount = Math.max(
+              0,
+              round2(totalExtraCharges - item.rentalPaidAmount)
+            );
+            const extTx: ScaffoldingPaymentTransaction = {
+              id: `spay-dism-ext-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+              projectId: project.id,
+              scaffoldingId: item.id,
+              scaffoldingNumber: item.scaffoldingNumber,
+              scaffoldingLabel: item.label,
+              chargeCategory: 'EXTEND_RENTAL',
+              paymentDate: payDate,
+              amount: payToExt,
+              paymentMode: payMode,
+              transactionReference: payRef,
+              remarks: payRemarks,
+              recordedById: actorId,
+              recordedByName: actorName,
+              createdAt: now,
+            };
+            project.scaffoldingPayments.unshift(extTx);
+            remainingToAllocate = round2(remainingToAllocate - payToExt);
+          }
+
+          totalPaidNow = round2(totalPaidNow + payNow);
+        }
+
+        const breakdownAfter = getScaffoldingFinancialBreakdown(item);
+        const settlementStatus: 'PAID' | 'PARTIALLY_PAID' | 'UNPAID' =
+          breakdownAfter.finalOutstanding <= 0.01
+            ? 'PAID'
+            : breakdownAfter.totalReceived > 0
+            ? 'PARTIALLY_PAID'
+            : 'UNPAID';
+
+        item.dismantleStatus = 'DISMANTLED';
+        item.dismantledAt = dismantleDate;
+        item.dismantleSupervisorId = entry.supervisorId?.trim() || undefined;
+        item.dismantleSupervisorName = entry.supervisorName?.trim() || project.supervisorName || undefined;
+        item.dismantleNotes = entry.reconciliationNotes?.trim() || undefined;
+        item.dismantleRecordedAt = now;
+        item.dismantleRecordedById = actorId;
+        item.dismantleRecordedByName = actorName;
+        item.dismantleSettlementStatus = settlementStatus;
+
+        dismantledLabels.push(item.label || `Scaffolding ${item.scaffoldingNumber}`);
+      }
+
+      // Sync project-level financial totals from scaffolding items
+      const summary = computeProjectFinancialSummary(project);
+      project.totalAmount = summary.totalAgreedAmount;
+      project.agreedProjectPrice = summary.totalAgreedAmount;
+      project.paymentReceived = summary.totalReceived;
+      project.advancePaidAmount = summary.totalReceived;
+      project.balanceAmount = summary.totalBalance;
+      project.completionDueAmount = summary.totalBalance;
+
+      const dismantleSummary = getProjectDismantleSummary(project);
+
+      if (dismantleSummary.allDismantled) {
+        if (project.status !== 'CLOSED' && project.status !== 'RETURNED_RECONCILIATION') {
+          project.previousActiveStatus = project.status;
+        }
+        project.actualDismantlingDate = latestDismantleDate || now.slice(0, 10);
+        project.dismantleStatus = 'COMPLETED';
+        project.status = summary.totalBalance > 0 ? 'RETURNED_RECONCILIATION' : 'CLOSED';
+        if (summary.totalBalance <= 0) {
+          project.closureDate = now;
+        }
+      } else {
+        // Keep project open and update removalDate to MIN(currentRemovalDate of remaining active units)
+        const nextEffectiveRemoval = getEffectiveRemovalDate(project);
+        if (nextEffectiveRemoval) {
+          project.removalDate = nextEffectiveRemoval;
+        }
+      }
+      project.updatedAt = now;
+
+      // Update customer stats
+      const customer = state.customers.find((c) => c.id === project.customerId);
+      if (customer) {
+        const stats = computeCustomerStatsFromProjects(customer.id, state.projects);
+        customer.outstandingBalance = stats.outstandingBalance;
+        customer.activeRentalsCount = stats.activeRentalsCount;
+        customer.updatedAt = now;
+      }
+
+      ReminderService.syncProjectRentalExpiryInState(state, project);
+      ReminderService.syncProjectPaymentReminderInState(state, project);
+
+      // Record per-scaffolding audit trail events
+      for (let idx = 0; idx < data.scaffoldingEntries.length; idx++) {
+        const entry = data.scaffoldingEntries[idx];
+        const item = project.scaffoldingItems.find((s) => s.id === entry.scaffoldingId)!;
+        const bAfter = getScaffoldingFinancialBreakdown(item);
+        const payNow = round2(Number(entry.paymentAmount) || 0);
+        const supName = item.dismantleSupervisorName || 'N/A';
+        const noteSnippet = item.dismantleNotes ? ` Notes: ${item.dismantleNotes}.` : '';
+        const paySnippet =
+          payNow > 0
+            ? ` Payment received: ₹${payNow.toLocaleString('en-IN')} (${entry.paymentMode || 'CASH'}).`
+            : ' No payment collected at dismantling.';
+        state.activityEvents.unshift({
+          id: `act-scaf-dism-${Date.now()}-${idx}-${Math.floor(Math.random() * 1000)}`,
+          projectId: project.id,
+          eventType: 'SCAFFOLDING_DISMANTLED',
+          eventTitle: `${item.label || `Scaffolding ${item.scaffoldingNumber}`} Dismantled (${item.dismantleSettlementStatus})`,
+          eventDescription: `${item.label || `Scaffolding ${item.scaffoldingNumber}`} dismantled on ${item.dismantledAt} by ${supName}.${paySnippet}${noteSnippet} Unit outstanding: ₹${bAfter.finalOutstanding.toLocaleString('en-IN')}. Project balance: ₹${prevBalance.toLocaleString('en-IN')} → ₹${summary.totalBalance.toLocaleString('en-IN')}. Project status: ${prevStatus} → ${project.status} (${dismantleSummary.dismantledCount}/${dismantleSummary.totalUnits} dismantled).`,
+          actorId,
+          actorName,
+          createdAt: now,
+        });
+      }
+
+      state.notifications.unshift({
+        id: `notif-scaf-dism-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+        roleTarget: 'ADMIN',
+        title: dismantleSummary.allDismantled
+          ? 'All Scaffolding Dismantled'
+          : `Scaffolding Dismantled (${dismantleSummary.dismantledCount}/${dismantleSummary.totalUnits})`,
+        message: `${dismantledLabels.join(', ')} dismantled for Project ${project.projectCode} – ${project.customerName}. Project Balance: ₹${summary.totalBalance.toLocaleString('en-IN')}.`,
+        type: summary.totalBalance > 0 ? 'WARNING' : 'SUCCESS',
+        entityType: 'PROJECT',
+        entityId: project.id,
+        projectCode: project.projectCode,
+        customerName: project.customerName,
+        siteAddress: project.siteAddress || project.siteName,
+        removalDate: latestDismantleDate || project.removalDate,
+        supervisorName: project.supervisorName,
+        isRead: false,
+        createdAt: now,
+      });
+
+      return { project, dismantleSummary, totalPaidNow };
     });
   }
 }

@@ -91,6 +91,7 @@ export default function ChallanDirectoryPage() {
         const q = searchQuery.toLowerCase().trim();
         const matches =
           c.challanNumber.toLowerCase().includes(q) ||
+          (c.projectCode && c.projectCode.toLowerCase().includes(q)) ||
           c.customerName.toLowerCase().includes(q) ||
           c.siteName.toLowerCase().includes(q) ||
           (c.size && c.size.toLowerCase().includes(q));
