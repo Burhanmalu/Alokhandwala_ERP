@@ -375,9 +375,13 @@ export default function CustomersPage() {
     result.sort((a, b) => {
       switch (sortBy) {
         case 'NAME_ASC':
-          return a.companyName.localeCompare(b.companyName);
+          return String(a.companyName || (a as any).name || '').localeCompare(
+            String(b.companyName || (b as any).name || '')
+          );
         case 'NAME_DESC':
-          return b.companyName.localeCompare(a.companyName);
+          return String(b.companyName || (b as any).name || '').localeCompare(
+            String(a.companyName || (a as any).name || '')
+          );
         case 'OUTSTANDING_DESC':
           return (b.outstandingBalance || 0) - (a.outstandingBalance || 0);
         case 'PROJECTS_DESC':

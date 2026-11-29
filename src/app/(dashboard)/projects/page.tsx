@@ -705,13 +705,13 @@ function ProjectsListContent() {
     return list.sort((a, b) => {
       switch (sortBy) {
         case 'CODE_ASC':
-          return a.projectCode.localeCompare(b.projectCode);
+          return String(a.projectCode || '').localeCompare(String(b.projectCode || ''));
         case 'CODE_DESC':
-          return b.projectCode.localeCompare(a.projectCode);
+          return String(b.projectCode || '').localeCompare(String(a.projectCode || ''));
         case 'NAME_ASC':
-          return a.customerName.localeCompare(b.customerName);
+          return String(a.customerName || '').localeCompare(String(b.customerName || ''));
         case 'NAME_DESC':
-          return b.customerName.localeCompare(a.customerName);
+          return String(b.customerName || '').localeCompare(String(a.customerName || ''));
         case 'TOTAL_DESC': {
           const aTotal = Number(a.totalAmount ?? a.agreedProjectPrice ?? 0);
           const bTotal = Number(b.totalAmount ?? b.agreedProjectPrice ?? 0);

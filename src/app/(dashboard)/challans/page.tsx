@@ -69,8 +69,8 @@ export default function ChallanDirectoryPage() {
   const uniqueCustomers = useMemo(
     () =>
       Array.from(
-        new Map(challans.map(c => [c.customerId, { id: c.customerId, name: c.customerName }])).values()
-      ).sort((a, b) => a.name.localeCompare(b.name)),
+        new Map(challans.map(c => [c.customerId, { id: c.customerId, name: c.customerName || '' }])).values()
+      ).sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''))),
     [challans]
   );
 
