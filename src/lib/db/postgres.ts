@@ -1,9 +1,7 @@
 // Neon PostgreSQL Client Pool (Singleton across Next.js HMR / serverless)
 import { Pool } from 'pg';
 
-const rawConnectionString =
-  process.env.DATABASE_URL ||
-  'postgresql://neondb_owner:npg_BpIg5Kv3ATHN@ep-round-rain-beqpzqry-pooler.c-9.us-east-2.aws.neon.tech/neondb?sslmode=verify-full&channel_binding=require';
+const rawConnectionString = process.env.DATABASE_URL || '';
 
 // Normalize legacy sslmode=require to explicit sslmode=verify-full (preserves strict TLS verification without pg-connection-string deprecation warning)
 const connectionString = rawConnectionString.replace(/sslmode=require\b/i, 'sslmode=verify-full');
@@ -19,6 +17,9 @@ export function isPostgresEnabled(): boolean {
 }
 
 export function getDbPool(): Pool {
+  if (!connectionString) {
+    throw new Error('DATABASE_URL environment variable is not configured.');
+  }
   if (!globalForPg.__alokhandwalaDbPool) {
     const isServerless = Boolean(process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME);
     const pool = new Pool({
