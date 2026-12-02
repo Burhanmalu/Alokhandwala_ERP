@@ -14,12 +14,13 @@ import {
 } from 'lucide-react';
 import { InventoryTransaction } from '@/lib/schema';
 import { formatDateTime } from '@/lib/formatters';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 export default function StockMovementLedgerPage() {
   const [transactions, setTransactions] = useState<InventoryTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedType, setSelectedType] = useState<string>('ALL');
+  const [selectedTypes, setSelectedTypes] = useState<string[]>([]);
 
   const fetchTransactions = () => {
     setLoading(true);
@@ -39,7 +40,7 @@ export default function StockMovementLedgerPage() {
   }, []);
 
   const filtered = transactions.filter(t => {
-    if (selectedType !== 'ALL' && t.movementType !== selectedType) return false;
+    if (selectedTypes.length > 0 && !selectedTypes.includes(t.movementType)) return false;
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
       const matchTxn = t.transactionNumber.toLowerCase().includes(q);
@@ -140,21 +141,21 @@ export default function StockMovementLedgerPage() {
           />
         </div>
 
-        <div className="flex items-center gap-2 w-full sm:w-auto shrink-0">
-          <Filter className="w-4 h-4 text-[#8c5e39] shrink-0" />
-          <select
-            value={selectedType}
-            onChange={(e) => setSelectedType(e.target.value)}
-            className="w-full sm:w-auto py-2 px-3 bg-white border border-[#d8c8b4] rounded-md text-xs text-[#24160c] font-medium focus:outline-none focus:border-[#8c5e39]"
-          >
-            <option value="ALL">All Movements ({transactions.length})</option>
-            <option value="MATERIAL_ISSUE_DISPATCH">Material Issue Dispatch</option>
-            <option value="RESERVATION">Reservation</option>
-            <option value="RESERVATION_RELEASE">Reservation Release</option>
-            <option value="WAREHOUSE_RETURN">Warehouse Return</option>
-            <option value="SITE_TO_SITE_TRANSFER">Site-to-Site Transfer</option>
-            <option value="OPENING_STOCK">Opening Stock</option>
-          </select>
+        <div className="w-full sm:w-64 shrink-0">
+          <MultiSelectFilter
+            placeholder={`All Movements (${transactions.length})`}
+            options={[
+              { value: 'MATERIAL_ISSUE_DISPATCH', label: 'Material Issue Dispatch' },
+              { value: 'RESERVATION', label: 'Reservation' },
+              { value: 'RESERVATION_RELEASE', label: 'Reservation Release' },
+              { value: 'WAREHOUSE_RETURN', label: 'Warehouse Return' },
+              { value: 'SITE_TO_SITE_TRANSFER', label: 'Site-to-Site Transfer' },
+              { value: 'OPENING_STOCK', label: 'Opening Stock' },
+            ]}
+            selectedValues={selectedTypes}
+            onChange={setSelectedTypes}
+            searchableThreshold={99}
+          />
         </div>
       </div>
 

@@ -18,6 +18,7 @@ import { formatINR, formatDate } from '@/lib/formatters';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
 import type { ChartOfAccount, VendorBill } from '@/lib/schema';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
@@ -43,7 +44,7 @@ export default function VendorBillsPage() {
   const [coaList, setCoaList] = useState<ChartOfAccount[]>([]);
   const [loading, setLoading] = useState(true);
   const [billSearch, setBillSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  const [statusFilters, setStatusFilters] = useState<string[]>([]);
 
   // New Bill Modal
   const [billModalOpen, setBillModalOpen] = useState(false);
@@ -176,7 +177,7 @@ export default function VendorBillsPage() {
       b.billNumber.toLowerCase().includes(billSearch.toLowerCase()) ||
       b.supplierName.toLowerCase().includes(billSearch.toLowerCase()) ||
       b.vendorInvoiceNumber.toLowerCase().includes(billSearch.toLowerCase());
-    const matchesStatus = !statusFilter || b.status === statusFilter;
+    const matchesStatus = statusFilters.length === 0 || statusFilters.includes(b.status);
     return matchesSearch && matchesStatus;
   });
 
@@ -256,17 +257,20 @@ export default function VendorBillsPage() {
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <select
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-3 py-2 bg-[#fcfaf7] border border-[#e8decb] rounded-md text-xs text-stone-700 focus:outline-none focus:border-[#8f6541]"
-          >
-            <option value="">All Payment Statuses</option>
-            <option value="POSTED">Unpaid (Posted)</option>
-            <option value="PARTIALLY_PAID">Partially Paid</option>
-            <option value="PAID">Fully Settled</option>
-            <option value="CANCELLED">Cancelled</option>
-          </select>
+          <div className="w-52">
+            <MultiSelectFilter
+              placeholder="All Payment Statuses"
+              options={[
+                { value: 'POSTED', label: 'Unpaid (Posted)' },
+                { value: 'PARTIALLY_PAID', label: 'Partially Paid' },
+                { value: 'PAID', label: 'Fully Settled' },
+                { value: 'CANCELLED', label: 'Cancelled' },
+              ]}
+              selectedValues={statusFilters}
+              onChange={setStatusFilters}
+              searchableThreshold={99}
+            />
+          </div>
           <span className="text-xs text-stone-500 whitespace-nowrap">{filteredBills.length} bills</span>
         </div>
       </div>

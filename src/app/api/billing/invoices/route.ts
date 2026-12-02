@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { BillingService } from '@/lib/services/billing-service';
 import { invoiceGenerationSchema } from '@/lib/validations';
+import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,15 +10,15 @@ export async function GET(req: NextRequest) {
   try {
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
-    const customerId = searchParams.get('customerId');
-    const projectId = searchParams.get('projectId');
-    const status = searchParams.get('status');
+    const customerIds = parseMultiParam(searchParams, 'customerId');
+    const projectIds = parseMultiParam(searchParams, 'projectId');
+    const statuses = parseMultiParam(searchParams, 'status');
 
     let invoices = dbStore.getInvoices();
 
-    if (customerId) invoices = invoices.filter(i => i.customerId === customerId);
-    if (projectId) invoices = invoices.filter(i => i.projectId === projectId);
-    if (status) invoices = invoices.filter(i => i.status === status);
+    if (customerIds.length > 0) invoices = invoices.filter(i => matchesMultiFilter(customerIds, i.customerId));
+    if (projectIds.length > 0) invoices = invoices.filter(i => matchesMultiFilter(projectIds, i.projectId));
+    if (statuses.length > 0) invoices = invoices.filter(i => matchesMultiFilter(statuses, i.status));
 
     return NextResponse.json({ success: true, count: invoices.length, data: invoices });
   } catch (error: any) {

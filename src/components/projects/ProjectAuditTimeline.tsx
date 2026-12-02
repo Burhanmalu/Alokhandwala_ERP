@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import { formatDate, formatDateTime, formatINR } from '@/lib/formatters';
 import type { ProjectAuditCategory, ProjectAuditEventItem } from '@/lib/services/project-audit-service';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 interface Props {
   projectId: string;
@@ -50,7 +51,7 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
   const [events, setEvents] = useState<ProjectAuditEventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [category, setCategory] = useState<'ALL' | ProjectAuditCategory>('ALL');
+  const [categories, setCategories] = useState<string[]>([]);
   const [sort, setSort] = useState<'newest' | 'oldest'>('newest');
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
@@ -66,7 +67,7 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
     setError(null);
     try {
       const params = new URLSearchParams({
-        category,
+        category: categories.length > 0 ? categories.join(',') : 'ALL',
         sort,
         page: String(page),
         limit: '20',
@@ -90,7 +91,7 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
     } finally {
       setLoading(false);
     }
-  }, [projectId, category, sort, page, searchQuery, fromDate, toDate]);
+  }, [projectId, categories, sort, page, searchQuery, fromDate, toDate]);
 
   useEffect(() => {
     void fetchAudit();
@@ -201,28 +202,24 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
         </div>
       </div>
 
-      {/* Category Filter Pills */}
-      <div className="flex flex-wrap gap-1.5">
-        {CATEGORIES.map((c) => {
-          const active = category === c.value;
-          return (
-            <button
-              key={c.value}
-              type="button"
-              onClick={() => {
-                setCategory(c.value);
-                setPage(1);
-              }}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-bold border transition cursor-pointer ${
-                active
-                  ? 'bg-[#24160c] text-[#f3c669] border-[#24160c]'
-                  : 'bg-[#fbf9f5] text-[#4d301c] border-[#e5dac8] hover:bg-[#f4ece1]'
-              }`}
-            >
-              {c.label}
-            </button>
-          );
-        })}
+      {/* Category Multi-Select Filter */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9c826e]">Categories:</span>
+        <div className="w-60">
+          <MultiSelectFilter
+            placeholder="All Categories"
+            options={CATEGORIES.filter((c) => c.value !== 'ALL').map((c) => ({
+              value: c.value,
+              label: c.label,
+            }))}
+            selectedValues={categories}
+            onChange={(next) => {
+              setCategories(next);
+              setPage(1);
+            }}
+            searchableThreshold={99}
+          />
+        </div>
       </div>
 
       {/* Error State (never shows fake empty timeline) */}

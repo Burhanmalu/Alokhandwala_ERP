@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { QuotationService } from '@/lib/services/quotation-service';
+import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,20 +9,20 @@ export async function GET(req: NextRequest) {
   try {
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
-    const projectId = searchParams.get('projectId');
-    const customerId = searchParams.get('customerId');
-    const status = searchParams.get('status');
+    const projectIds = parseMultiParam(searchParams, 'projectId');
+    const customerIds = parseMultiParam(searchParams, 'customerId');
+    const statuses = parseMultiParam(searchParams, 'status');
 
     let quotations = dbStore.getQuotations();
 
-    if (projectId) {
-      quotations = quotations.filter(q => q.projectId === projectId);
+    if (projectIds.length > 0) {
+      quotations = quotations.filter(q => matchesMultiFilter(projectIds, q.projectId));
     }
-    if (customerId) {
-      quotations = quotations.filter(q => q.customerId === customerId);
+    if (customerIds.length > 0) {
+      quotations = quotations.filter(q => matchesMultiFilter(customerIds, q.customerId));
     }
-    if (status && status !== 'ALL') {
-      quotations = quotations.filter(q => q.status === status);
+    if (statuses.length > 0) {
+      quotations = quotations.filter(q => matchesMultiFilter(statuses, q.status));
     }
 
     return NextResponse.json({

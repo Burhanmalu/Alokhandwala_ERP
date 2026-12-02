@@ -22,6 +22,7 @@ import {
 import { Challan } from '@/lib/schema';
 import { formatDate } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth/auth-context';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 const PAGE_SIZE = 10;
 
@@ -35,9 +36,9 @@ export default function ChallanDirectoryPage() {
 
   // Filters
   const [searchQuery, setSearchQuery] = useState('');
-  const [customerFilter, setCustomerFilter] = useState('ALL');
-  const [siteFilter, setSiteFilter] = useState('ALL');
-  const [statusFilter, setStatusFilter] = useState<'ALL' | 'UNCLOSED' | 'CLOSED'>('ALL');
+  const [customerFilters, setCustomerFilters] = useState<string[]>([]);
+  const [siteFilters, setSiteFilters] = useState<string[]>([]);
+  const [statusFilters, setStatusFilters] = useState<string[]>([]);
   const [dateFilter, setDateFilter] = useState('');
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -76,15 +77,17 @@ export default function ChallanDirectoryPage() {
 
   const uniqueSites = useMemo(() => {
     const base =
-      customerFilter === 'ALL' ? challans : challans.filter(c => c.customerId === customerFilter);
+      customerFilters.length === 0
+        ? challans
+        : challans.filter(c => customerFilters.includes(c.customerId));
     return Array.from(new Set(base.map(c => c.siteName).filter(Boolean))).sort();
-  }, [challans, customerFilter]);
+  }, [challans, customerFilters]);
 
   const filteredChallans = useMemo(() => {
     return challans.filter(c => {
-      if (customerFilter !== 'ALL' && c.customerId !== customerFilter) return false;
-      if (siteFilter !== 'ALL' && c.siteName !== siteFilter) return false;
-      if (statusFilter !== 'ALL' && c.status !== statusFilter) return false;
+      if (customerFilters.length > 0 && !customerFilters.includes(c.customerId)) return false;
+      if (siteFilters.length > 0 && !siteFilters.includes(c.siteName)) return false;
+      if (statusFilters.length > 0 && !statusFilters.includes(c.status)) return false;
       if (dateFilter && c.issueDate !== dateFilter) return false;
 
       if (searchQuery.trim()) {
@@ -100,12 +103,12 @@ export default function ChallanDirectoryPage() {
 
       return true;
     });
-  }, [challans, customerFilter, siteFilter, statusFilter, dateFilter, searchQuery]);
+  }, [challans, customerFilters, siteFilters, statusFilters, dateFilter, searchQuery]);
 
   // Reset pagination when filters change
   useEffect(() => {
     setCurrentPage(1);
-  }, [customerFilter, siteFilter, statusFilter, dateFilter, searchQuery]);
+  }, [customerFilters, siteFilters, statusFilters, dateFilter, searchQuery]);
 
   const totalPages = Math.max(1, Math.ceil(filteredChallans.length / PAGE_SIZE));
   const paginatedChallans = useMemo(() => {
@@ -189,9 +192,9 @@ export default function ChallanDirectoryPage() {
 
   const resetFilters = () => {
     setSearchQuery('');
-    setCustomerFilter('ALL');
-    setSiteFilter('ALL');
-    setStatusFilter('ALL');
+    setCustomerFilters([]);
+    setSiteFilters([]);
+    setStatusFilters([]);
     setDateFilter('');
   };
 
@@ -327,7 +330,7 @@ export default function ChallanDirectoryPage() {
             <span className="px-3 py-1.5 bg-[#f7f2eb] border border-[#e5dac8] rounded font-semibold text-[#24160c]">
               Challans Found: <strong className="font-mono">{filteredChallans.length}</strong>
             </span>
-            {(searchQuery || customerFilter !== 'ALL' || siteFilter !== 'ALL' || statusFilter !== 'ALL' || dateFilter) && (
+            {(searchQuery || customerFilters.length > 0 || siteFilters.length > 0 || statusFilters.length > 0 || dateFilter) && (
               <button
                 type="button"
                 onClick={resetFilters}
@@ -341,59 +344,41 @@ export default function ChallanDirectoryPage() {
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">
-              Customer
-            </label>
-            <select
-              value={customerFilter}
-              onChange={(e) => {
-                setCustomerFilter(e.target.value);
-                setSiteFilter('ALL');
-              }}
-              className="w-full px-2.5 py-1.5 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c]"
-            >
-              <option value="ALL">All Customers</option>
-              {uniqueCustomers.map(c => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
+          <MultiSelectFilter
+            label="Customer"
+            placeholder="All Customers"
+            options={uniqueCustomers.map(c => ({ value: c.id, label: c.name }))}
+            selectedValues={customerFilters}
+            onChange={(next) => {
+              setCustomerFilters(next);
+              if (next.length > 0) {
+                const validSites = new Set(
+                  challans.filter(ch => next.includes(ch.customerId)).map(ch => ch.siteName)
+                );
+                setSiteFilters(prev => prev.filter(s => validSites.has(s)));
+              }
+            }}
+          />
 
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">
-              Site
-            </label>
-            <select
-              value={siteFilter}
-              onChange={(e) => setSiteFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c]"
-            >
-              <option value="ALL">All Sites</option>
-              {uniqueSites.map(s => (
-                <option key={s} value={s}>
-                  {s}
-                </option>
-              ))}
-            </select>
-          </div>
+          <MultiSelectFilter
+            label="Site"
+            placeholder="All Sites"
+            options={uniqueSites.map(s => ({ value: s, label: s }))}
+            selectedValues={siteFilters}
+            onChange={setSiteFilters}
+          />
 
-          <div>
-            <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">
-              Status
-            </label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as any)}
-              className="w-full px-2.5 py-1.5 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c]"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="UNCLOSED">Unclosed</option>
-              <option value="CLOSED">Closed</option>
-            </select>
-          </div>
+          <MultiSelectFilter
+            label="Status"
+            placeholder="All Statuses"
+            options={[
+              { value: 'UNCLOSED', label: 'Unclosed', count: summary.unclosed },
+              { value: 'CLOSED', label: 'Closed', count: summary.closed },
+            ]}
+            selectedValues={statusFilters}
+            onChange={setStatusFilters}
+            searchableThreshold={99}
+          />
 
           <div>
             <label className="block text-[10px] font-bold uppercase tracking-wider text-stone-400 mb-1">

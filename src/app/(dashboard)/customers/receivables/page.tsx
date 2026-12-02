@@ -15,6 +15,7 @@ import {
   RefreshCw,
 } from 'lucide-react';
 import { PageContainer } from '@/components/ui/PageContainer';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 import { Customer, Project } from '@/lib/schema';
 import {
   formatDate,
@@ -37,11 +38,13 @@ function CustomerReceivablesContent() {
   const [error, setError] = useState<string | null>(null);
 
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('ALL');
-  const [customerFilter, setCustomerFilter] = useState<string>(initialCustomerId);
+  const [statusFilters, setStatusFilters] = useState<string[]>([]);
+  const [customerFilters, setCustomerFilters] = useState<string[]>(() =>
+    initialCustomerId ? [initialCustomerId] : []
+  );
 
   useEffect(() => {
-    setCustomerFilter(initialCustomerId);
+    setCustomerFilters(initialCustomerId ? [initialCustomerId] : []);
   }, [initialCustomerId]);
 
   const fetchData = async () => {
@@ -104,10 +107,10 @@ function CustomerReceivablesContent() {
 
   const filteredRows = useMemo(() => {
     return eligibleProjects.filter((row) => {
-      if (customerFilter && row.project.customerId !== customerFilter) {
+      if (customerFilters.length > 0 && !customerFilters.includes(row.project.customerId)) {
         return false;
       }
-      if (statusFilter !== 'ALL' && row.project.status !== statusFilter) {
+      if (statusFilters.length > 0 && !statusFilters.includes(row.project.status)) {
         return false;
       }
       if (searchQuery.trim()) {
@@ -119,7 +122,7 @@ function CustomerReceivablesContent() {
       }
       return true;
     });
-  }, [eligibleProjects, customerFilter, statusFilter, searchQuery]);
+  }, [eligibleProjects, customerFilters, statusFilters, searchQuery]);
 
   const totalReceivables = useMemo(
     () => Math.round(filteredRows.reduce((sum, r) => sum + r.balance, 0) * 100) / 100,
@@ -132,13 +135,14 @@ function CustomerReceivablesContent() {
   );
 
   const selectedCustomerName = useMemo(() => {
-    if (!customerFilter) return null;
+    if (customerFilters.length !== 1) return null;
+    const cid = customerFilters[0];
     return (
-      customers.find((c) => c.id === customerFilter)?.companyName ||
-      eligibleProjects.find((r) => r.project.customerId === customerFilter)?.project.customerName ||
+      customers.find((c) => c.id === cid)?.companyName ||
+      eligibleProjects.find((r) => r.project.customerId === cid)?.project.customerName ||
       'Selected Customer'
     );
-  }, [customerFilter, customers, eligibleProjects]);
+  }, [customerFilters, customers, eligibleProjects]);
 
   const availableStatuses = useMemo(() => {
     const set = new Set<string>(eligibleProjects.map((r) => r.project.status));
@@ -230,40 +234,36 @@ function CustomerReceivablesContent() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5">
-            <Filter className="w-3.5 h-3.5 text-[#8c5e39]" />
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-2.5 py-1.5 text-xs bg-[#fbf9f5] border border-[#d8c8b4] rounded-md text-[#24160c] font-medium focus:outline-none"
-            >
-              <option value="ALL">All Eligible Statuses</option>
-              {availableStatuses.map((st) => (
-                <option key={st} value={st}>
-                  {getStatusBadgeConfig(st).label}
-                </option>
-              ))}
-            </select>
+          <div className="w-52">
+            <MultiSelectFilter
+              placeholder="All Eligible Statuses"
+              options={availableStatuses.map((st) => ({
+                value: st,
+                label: getStatusBadgeConfig(st).label,
+              }))}
+              selectedValues={statusFilters}
+              onChange={setStatusFilters}
+              searchableThreshold={99}
+            />
           </div>
 
-          <select
-            value={customerFilter}
-            onChange={(e) => setCustomerFilter(e.target.value)}
-            className="px-2.5 py-1.5 text-xs bg-[#fbf9f5] border border-[#d8c8b4] rounded-md text-[#24160c] font-medium focus:outline-none max-w-[220px]"
-          >
-            <option value="">All Customers</option>
-            {customers.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.companyName}
-              </option>
-            ))}
-          </select>
+          <div className="w-56">
+            <MultiSelectFilter
+              placeholder="All Customers"
+              options={customers.map((c) => ({
+                value: c.id,
+                label: c.companyName || c.customerCode || c.id,
+              }))}
+              selectedValues={customerFilters}
+              onChange={setCustomerFilters}
+            />
+          </div>
 
-          {customerFilter && (
+          {customerFilters.length > 0 && (
             <button
               type="button"
               onClick={() => {
-                setCustomerFilter('');
+                setCustomerFilters([]);
                 router.replace('/customers/receivables');
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold bg-[#faf6ee] text-[#59371d] border border-[#d8c8b4] rounded-md hover:bg-[#ebdcc9] cursor-pointer"

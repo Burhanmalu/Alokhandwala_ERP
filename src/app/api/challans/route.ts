@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { ChallanService } from '@/lib/services/challan-service';
 import { challanUpsertSchema } from '@/lib/validations';
+import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,21 +11,21 @@ export async function GET(req: NextRequest) {
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search')?.toLowerCase().trim();
-    const customerId = searchParams.get('customerId');
-    const siteId = searchParams.get('siteId');
-    const status = searchParams.get('status');
+    const customerIds = parseMultiParam(searchParams, 'customerId');
+    const siteIds = parseMultiParam(searchParams, 'siteId');
+    const statuses = parseMultiParam(searchParams, 'status');
     const date = searchParams.get('date');
 
     let challans = dbStore.getChallans();
 
-    if (customerId && customerId !== 'ALL') {
-      challans = challans.filter(c => c.customerId === customerId);
+    if (customerIds.length > 0) {
+      challans = challans.filter(c => matchesMultiFilter(customerIds, c.customerId));
     }
-    if (siteId && siteId !== 'ALL') {
-      challans = challans.filter(c => c.siteId === siteId || c.siteName === siteId);
+    if (siteIds.length > 0) {
+      challans = challans.filter(c => siteIds.includes(c.siteId) || siteIds.includes(c.siteName));
     }
-    if (status && status !== 'ALL') {
-      challans = challans.filter(c => c.status === status);
+    if (statuses.length > 0) {
+      challans = challans.filter(c => matchesMultiFilter(statuses, c.status));
     }
     if (date) {
       challans = challans.filter(c => c.issueDate === date);

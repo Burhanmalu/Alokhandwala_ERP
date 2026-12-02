@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { HRService } from '@/lib/services/hr-service';
+import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -8,12 +9,12 @@ export async function GET(req: NextRequest) {
   try {
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
-    const employeeId = searchParams.get('employeeId');
-    const status = searchParams.get('status');
+    const employeeIds = parseMultiParam(searchParams, 'employeeId');
+    const statuses = parseMultiParam(searchParams, 'status');
 
     let leaves = dbStore.getLeaveRequests();
-    if (employeeId) leaves = leaves.filter(l => l.employeeId === employeeId);
-    if (status) leaves = leaves.filter(l => l.status === status);
+    if (employeeIds.length > 0) leaves = leaves.filter(l => matchesMultiFilter(employeeIds, l.employeeId));
+    if (statuses.length > 0) leaves = leaves.filter(l => matchesMultiFilter(statuses, l.status));
 
     return NextResponse.json({ success: true, count: leaves.length, data: leaves });
   } catch (error: unknown) {

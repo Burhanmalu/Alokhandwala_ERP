@@ -4,6 +4,7 @@ import { classifyDbError } from '@/lib/db/postgres';
 import { ProjectService } from '@/lib/services/project-service';
 import { siteInspectionSchema, addProjectSchema } from '@/lib/validations';
 import { isEligibleActiveProjectStatus } from '@/lib/formatters';
+import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,9 +13,9 @@ export async function GET(req: NextRequest) {
   try {
     await dbStore.ensureSynced(false, ['projects']);
     const { searchParams } = new URL(req.url);
-    const status = searchParams.get('status');
-    const customerId = searchParams.get('customerId');
-    const supervisorId = searchParams.get('supervisorId');
+    const statuses = parseMultiParam(searchParams, 'status');
+    const customerIds = parseMultiParam(searchParams, 'customerId');
+    const supervisorIds = parseMultiParam(searchParams, 'supervisorId');
     const eligibleForChallan = searchParams.get('eligibleForChallan') === 'true';
     const search = searchParams.get('search')?.toLowerCase();
 
@@ -24,23 +25,23 @@ export async function GET(req: NextRequest) {
       projects = projects.filter(p => p.status !== 'CANCELLED' && isEligibleActiveProjectStatus(p.status));
     }
 
-    if (status && status !== 'ALL') {
-      if (status === 'OVERDUE_AMOUNT') {
-        projects = projects.filter(p => {
-          if (p.status === 'CANCELLED') return false;
-          const total = Number(p.totalAmount ?? p.agreedProjectPrice ?? p.quotationAmount ?? 0);
-          const received = Number(p.paymentReceived ?? p.advancePaidAmount ?? 0);
-          return Math.round((total - received) * 100) / 100 > 0;
-        });
-      } else {
-        projects = projects.filter(p => p.status === status);
-      }
+    if (statuses.length > 0) {
+      projects = projects.filter(p => {
+        if (statuses.includes('OVERDUE_AMOUNT')) {
+          if (p.status !== 'CANCELLED') {
+            const total = Number(p.totalAmount ?? p.agreedProjectPrice ?? p.quotationAmount ?? 0);
+            const received = Number(p.paymentReceived ?? p.advancePaidAmount ?? 0);
+            if (Math.round((total - received) * 100) / 100 > 0) return true;
+          }
+        }
+        return statuses.includes(p.status);
+      });
     }
-    if (customerId) {
-      projects = projects.filter(p => p.customerId === customerId);
+    if (customerIds.length > 0) {
+      projects = projects.filter(p => matchesMultiFilter(customerIds, p.customerId));
     }
-    if (supervisorId) {
-      projects = projects.filter(p => p.assignedSupervisorId === supervisorId);
+    if (supervisorIds.length > 0) {
+      projects = projects.filter(p => matchesMultiFilter(supervisorIds, p.assignedSupervisorId));
     }
     if (search) {
       projects = projects.filter(p => 

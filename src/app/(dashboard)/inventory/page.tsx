@@ -26,6 +26,7 @@ import {
 import { useAuth } from '@/lib/auth/auth-context';
 import { Material, Project } from '@/lib/schema';
 import { formatQuantity, formatINR } from '@/lib/formatters';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 export default function InventoryOverviewPage() {
   return (
@@ -47,7 +48,7 @@ function InventoryOverviewContent() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
-  const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
+  const [selectedCategories, setSelectedCategories] = useState<string[]>([]);
   const [selectedStockFilter, setSelectedStockFilter] = useState<StockFilterType>(filterParam);
   const [expandedMaterialId, setExpandedMaterialId] = useState<string | null>(null);
 
@@ -131,7 +132,7 @@ function InventoryOverviewContent() {
     if (selectedStockFilter === 'missing' && (m.missingQty || 0) <= 0) return false;
 
     // 2. Material Category Dropdown Filter
-    if (selectedCategory !== 'ALL' && m.categoryId !== selectedCategory) return false;
+    if (selectedCategories.length > 0 && !selectedCategories.includes(m.categoryId)) return false;
 
     // 3. Search Query
     if (searchQuery.trim()) {
@@ -363,16 +364,14 @@ function InventoryOverviewContent() {
           />
         </div>
 
-        <select
-          value={selectedCategory}
-          onChange={(e) => setSelectedCategory(e.target.value)}
-          className="px-3 py-1.5 bg-white border border-[#d8c8b4] rounded-md font-medium text-[#24160c] focus:outline-hidden focus:ring-1 focus:ring-[#8c5e39] w-full sm:w-auto cursor-pointer"
-        >
-          <option value="ALL">All Categories ({categories.length})</option>
-          {categories.map((c: any) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
+        <div className="w-full sm:w-56 shrink-0">
+          <MultiSelectFilter
+            placeholder={`All Categories (${categories.length})`}
+            options={categories.map((c: any) => ({ value: c.id, label: c.name }))}
+            selectedValues={selectedCategories}
+            onChange={setSelectedCategories}
+          />
+        </div>
       </div>
 
       {/* Stock Balances Container */}

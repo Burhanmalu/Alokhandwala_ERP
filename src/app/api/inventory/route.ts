@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
+import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -7,7 +8,7 @@ export async function GET(req: NextRequest) {
   try {
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
-    const categoryId = searchParams.get('categoryId');
+    const categoryIds = parseMultiParam(searchParams, 'categoryId');
     const search = searchParams.get('search')?.toLowerCase();
     const lowStockOnly = searchParams.get('lowStock') === 'true';
 
@@ -17,8 +18,8 @@ export async function GET(req: NextRequest) {
       isLowStock: (m.usableWarehouseQty - m.reservedQty) <= m.minimumStockThreshold,
     }));
 
-    if (categoryId) {
-      materials = materials.filter(m => m.categoryId === categoryId);
+    if (categoryIds.length > 0) {
+      materials = materials.filter(m => matchesMultiFilter(categoryIds, m.categoryId));
     }
     if (lowStockOnly) {
       materials = materials.filter(m => m.isLowStock);

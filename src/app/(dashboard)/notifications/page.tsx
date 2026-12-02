@@ -20,6 +20,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
 import { Notification } from '@/lib/schema';
 import { formatDate, formatDateTime } from '@/lib/formatters';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 type FilterTab = 'ALL' | 'UNREAD' | 'READ' | 'CRITICAL' | 'WARNINGS';
 
@@ -29,7 +30,7 @@ export default function NotificationsPage() {
   const [notifications, setNotifications] = useState<Notification[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<FilterTab>('ALL');
+  const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
 
   useEffect(() => {
@@ -147,10 +148,16 @@ export default function NotificationsPage() {
   const filteredNotifications = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return notifications.filter((n) => {
-      if (activeTab === 'UNREAD' && n.isRead) return false;
-      if (activeTab === 'READ' && !n.isRead) return false;
-      if (activeTab === 'CRITICAL' && n.type !== 'URGENT') return false;
-      if (activeTab === 'WARNINGS' && n.type !== 'WARNING') return false;
+      if (selectedFilters.length > 0) {
+        const matchesAny = selectedFilters.some((f) => {
+          if (f === 'UNREAD') return !n.isRead;
+          if (f === 'READ') return Boolean(n.isRead);
+          if (f === 'CRITICAL') return n.type === 'URGENT';
+          if (f === 'WARNINGS') return n.type === 'WARNING';
+          return false;
+        });
+        if (!matchesAny) return false;
+      }
 
       if (!q) return true;
       const hay = [n.title, n.message, n.projectCode, n.supervisorName, n.siteAddress]
@@ -159,7 +166,7 @@ export default function NotificationsPage() {
         .toLowerCase();
       return hay.includes(q);
     });
-  }, [notifications, activeTab, searchQuery]);
+  }, [notifications, selectedFilters, searchQuery]);
 
   const tabs: { key: FilterTab; label: string; count: number }[] = [
     { key: 'ALL', label: 'All Notifications', count: notifications.length },
@@ -198,30 +205,23 @@ export default function NotificationsPage() {
         </button>
       </div>
 
-      {/* Filter Tabs & Search */}
+      {/* Multi-Select Filter & Search */}
       <div className="bg-white p-3 rounded-xl border border-[#e5dac8] space-y-3">
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1">
-          {tabs.map((t) => (
-            <button
-              key={t.key}
-              type="button"
-              onClick={() => setActiveTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap transition cursor-pointer shrink-0 ${
-                activeTab === t.key
-                  ? 'bg-[#24160c] text-[#f3c669] shadow-2xs'
-                  : 'bg-[#fbf9f5] text-[#4d301c] border border-[#e5dac8] hover:bg-[#f4ece1]'
-              }`}
-            >
-              <span>{t.label}</span>
-              <span
-                className={`px-1.5 py-0.2 rounded-full text-[10px] font-mono ${
-                  activeTab === t.key ? 'bg-white/15 text-white' : 'bg-[#ede3d4] text-[#59371d]'
-                }`}
-              >
-                {t.count}
-              </span>
-            </button>
-          ))}
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9c826e]">Filter:</span>
+          <div className="w-60">
+            <MultiSelectFilter
+              placeholder={`All Notifications (${notifications.length})`}
+              options={tabs.filter((t) => t.key !== 'ALL').map((t) => ({
+                value: t.key,
+                label: t.label,
+                count: t.count,
+              }))}
+              selectedValues={selectedFilters}
+              onChange={setSelectedFilters}
+              searchableThreshold={99}
+            />
+          </div>
         </div>
 
         <div className="relative">

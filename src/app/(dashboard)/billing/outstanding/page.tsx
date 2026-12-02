@@ -28,6 +28,7 @@ import {
 import { Invoice, Payment, Customer, Project, Quotation } from '@/lib/schema';
 import { formatINR, formatDate } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth/auth-context';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 export default function OutstandingPaymentsPage() {
   return (
@@ -51,9 +52,20 @@ function OutstandingPaymentsContent() {
 
   // Filters state
   const [searchQuery, setSearchQuery] = useState(searchParams.get('q') || '');
-  const [selectedCustomerId, setSelectedCustomerId] = useState(searchParams.get('customerId') || 'ALL');
-  const [selectedProjectId, setSelectedProjectId] = useState(searchParams.get('projectId') || 'ALL');
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState<string>(searchParams.get('status') || 'PENDING');
+  const [selectedCustomerIds, setSelectedCustomerIds] = useState<string[]>(() => {
+    const c = searchParams.get('customerId');
+    return c && c !== 'ALL' ? c.split(',').filter(Boolean) : [];
+  });
+  const [selectedProjectIds, setSelectedProjectIds] = useState<string[]>(() => {
+    const p = searchParams.get('projectId');
+    return p && p !== 'ALL' ? p.split(',').filter(Boolean) : [];
+  });
+  const [selectedStatusFilters, setSelectedStatusFilters] = useState<string[]>(() => {
+    const s = searchParams.get('status') || 'PENDING';
+    if (s === 'ALL') return [];
+    if (s === 'PENDING') return ['OVERDUE', 'UNPAID', 'PARTIALLY_PAID'];
+    return s.split(',').filter(Boolean);
+  });
   const [fromDate, setFromDate] = useState(searchParams.get('from') || '');
   const [toDate, setToDate] = useState(searchParams.get('to') || '');
 
@@ -205,27 +217,18 @@ function OutstandingPaymentsContent() {
 
       const pStatus = getInvoicePaymentStatus(inv);
 
-      // Status Filter
-      if (selectedStatusFilter === 'PENDING') {
-        if (pStatus === 'PAID') return false; // Exclude fully paid invoices
-      } else if (selectedStatusFilter === 'OVERDUE') {
-        if (pStatus !== 'OVERDUE') return false;
-      } else if (selectedStatusFilter === 'UNPAID') {
-        if (pStatus !== 'UNPAID') return false;
-      } else if (selectedStatusFilter === 'PARTIALLY_PAID') {
-        if (pStatus !== 'PARTIALLY_PAID') return false;
-      } else if (selectedStatusFilter === 'PAID') {
-        if (pStatus !== 'PAID') return false;
-      }
-      // 'ALL' includes everything
-
-      // Customer Filter
-      if (selectedCustomerId !== 'ALL' && inv.customerId !== selectedCustomerId) {
+      // Multi-Select Status Filter (OR within status)
+      if (selectedStatusFilters.length > 0 && !selectedStatusFilters.includes(pStatus)) {
         return false;
       }
 
-      // Project Filter
-      if (selectedProjectId !== 'ALL' && inv.projectId !== selectedProjectId) {
+      // Multi-Select Customer Filter
+      if (selectedCustomerIds.length > 0 && !selectedCustomerIds.includes(inv.customerId)) {
+        return false;
+      }
+
+      // Multi-Select Project Filter
+      if (selectedProjectIds.length > 0 && !selectedProjectIds.includes(inv.projectId || '')) {
         return false;
       }
 
@@ -251,14 +254,14 @@ function OutstandingPaymentsContent() {
 
       return true;
     });
-  }, [invoices, selectedStatusFilter, selectedCustomerId, selectedProjectId, fromDate, toDate, searchQuery, todayStr, projects, quotations]);
+  }, [invoices, selectedStatusFilters, selectedCustomerIds, selectedProjectIds, fromDate, toDate, searchQuery, todayStr, projects, quotations]);
 
   // Clear all filters handler
   const handleClearFilters = () => {
     setSearchQuery('');
-    setSelectedCustomerId('ALL');
-    setSelectedProjectId('ALL');
-    setSelectedStatusFilter('PENDING');
+    setSelectedCustomerIds([]);
+    setSelectedProjectIds([]);
+    setSelectedStatusFilters(['OVERDUE', 'UNPAID', 'PARTIALLY_PAID']);
     setFromDate('');
     setToDate('');
     router.replace('/billing/outstanding');
@@ -582,56 +585,44 @@ function OutstandingPaymentsContent() {
             </div>
           </div>
 
-          {/* 2. Customer Select */}
-          <div>
-            <label className="block text-[10px] font-bold text-[#7d6553] uppercase mb-1">Customer</label>
-            <select
-              value={selectedCustomerId}
-              onChange={(e) => setSelectedCustomerId(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-white border border-[#d8c8b4] rounded-md text-[#24160c] focus:outline-hidden focus:ring-1 focus:ring-[#8c5e39]"
-            >
-              <option value="ALL">All Customers ({customers.length})</option>
-              {customers.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.companyName} ({c.customerCode})
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* 2. Customer Multi-Select */}
+          <MultiSelectFilter
+            label="Customer"
+            placeholder={`All Customers (${customers.length})`}
+            options={customers.map((c) => ({
+              value: c.id,
+              label: `${c.companyName || c.customerCode} (${c.customerCode})`,
+            }))}
+            selectedValues={selectedCustomerIds}
+            onChange={setSelectedCustomerIds}
+          />
 
-          {/* 3. Project Select */}
-          <div>
-            <label className="block text-[10px] font-bold text-[#7d6553] uppercase mb-1">Project</label>
-            <select
-              value={selectedProjectId}
-              onChange={(e) => setSelectedProjectId(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-white border border-[#d8c8b4] rounded-md text-[#24160c] focus:outline-hidden focus:ring-1 focus:ring-[#8c5e39]"
-            >
-              <option value="ALL">All Projects ({projects.length})</option>
-              {projects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.projectCode} — {p.siteName}
-                </option>
-              ))}
-            </select>
-          </div>
+          {/* 3. Project Multi-Select */}
+          <MultiSelectFilter
+            label="Project"
+            placeholder={`All Projects (${projects.length})`}
+            options={projects.map((p) => ({
+              value: p.id,
+              label: `${p.projectCode} — ${p.siteName}`,
+            }))}
+            selectedValues={selectedProjectIds}
+            onChange={setSelectedProjectIds}
+          />
 
-          {/* 4. Payment Status */}
-          <div>
-            <label className="block text-[10px] font-bold text-[#7d6553] uppercase mb-1">Payment Status</label>
-            <select
-              value={selectedStatusFilter}
-              onChange={(e) => setSelectedStatusFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 bg-white border border-[#d8c8b4] rounded-md font-semibold text-[#24160c] focus:outline-hidden focus:ring-1 focus:ring-[#8c5e39]"
-            >
-              <option value="PENDING">All Pending (Unpaid / Partial / Overdue)</option>
-              <option value="OVERDUE">Overdue Invoices Only</option>
-              <option value="UNPAID">Unpaid (Zero Payment)</option>
-              <option value="PARTIALLY_PAID">Partially Paid</option>
-              <option value="PAID">Paid / Fully Settled</option>
-              <option value="ALL">All Invoices (Inc. Settled)</option>
-            </select>
-          </div>
+          {/* 4. Payment Status Multi-Select */}
+          <MultiSelectFilter
+            label="Payment Status"
+            placeholder="All Invoices (Inc. Settled)"
+            options={[
+              { value: 'OVERDUE', label: 'Overdue Invoices' },
+              { value: 'UNPAID', label: 'Unpaid (Zero Payment)' },
+              { value: 'PARTIALLY_PAID', label: 'Partially Paid' },
+              { value: 'PAID', label: 'Paid / Fully Settled' },
+            ]}
+            selectedValues={selectedStatusFilters}
+            onChange={setSelectedStatusFilters}
+            searchableThreshold={99}
+          />
 
           {/* 5. Date Range */}
           <div>

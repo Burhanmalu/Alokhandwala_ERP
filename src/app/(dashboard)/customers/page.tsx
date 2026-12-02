@@ -39,9 +39,10 @@ import { formatINR, formatDate } from '@/lib/formatters';
 import { isValidGSTIN } from '@/lib/validations';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 type ViewMode = 'grid' | 'table';
-type FilterTab = 'ALL' | 'ACTIVE_RENTALS' | 'OUTSTANDING' | 'GST';
+type CustomerFilterKey = 'ACTIVE_RENTALS' | 'OUTSTANDING' | 'GST';
 type SortField = 'NAME_ASC' | 'NAME_DESC' | 'OUTSTANDING_DESC' | 'PROJECTS_DESC' | 'RECENT';
 
 const PAGE_SIZE = 10;
@@ -76,7 +77,7 @@ export default function CustomersPage() {
   const [loading, setLoading] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
   const [viewMode, setViewMode] = useState<ViewMode>('grid');
-  const [filterTab, setFilterTab] = useState<FilterTab>('ALL');
+  const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortField>('NAME_ASC');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -345,13 +346,16 @@ export default function CustomersPage() {
   const filteredCustomers = useMemo(() => {
     let result = [...customers];
 
-    // Filter Tab
-    if (filterTab === 'ACTIVE_RENTALS') {
-      result = result.filter(c => (c.activeRentalsCount || 0) > 0);
-    } else if (filterTab === 'OUTSTANDING') {
-      result = result.filter(c => (c.outstandingBalance || 0) > 0);
-    } else if (filterTab === 'GST') {
-      result = result.filter(c => isCustomerGstRegistered(c));
+    // Multi-Select Filter (OR logic across selected customer categories)
+    if (selectedFilters.length > 0) {
+      result = result.filter((c) =>
+        selectedFilters.some((f) => {
+          if (f === 'ACTIVE_RENTALS') return (c.activeRentalsCount || 0) > 0;
+          if (f === 'OUTSTANDING') return (c.outstandingBalance || 0) > 0;
+          if (f === 'GST') return isCustomerGstRegistered(c);
+          return false;
+        })
+      );
     }
 
     // Search Query
@@ -394,12 +398,12 @@ export default function CustomersPage() {
     });
 
     return result;
-  }, [customers, filterTab, searchQuery, sortBy]);
+  }, [customers, selectedFilters, searchQuery, sortBy]);
 
-  // Reset to page 1 when search query, filter tab, or sort order changes
+  // Reset to page 1 when search query, filter, or sort order changes
   useEffect(() => {
     setCurrentPage(1);
-  }, [searchQuery, filterTab, sortBy]);
+  }, [searchQuery, selectedFilters, sortBy]);
 
   // Dynamic Pagination Calculations
   const totalPages = Math.max(1, Math.ceil(filteredCustomers.length / PAGE_SIZE));
@@ -660,59 +664,35 @@ export default function CustomersPage() {
           </div>
         </div>
 
-        {/* Filter Pills Row */}
+        {/* Multi-Select Filter Row */}
         <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#f2eadf] text-xs">
-          <div className="flex items-center gap-1.5 flex-wrap">
-            <span className="text-[#9c826e] text-[10px] font-semibold uppercase tracking-wider mr-1">Filter:</span>
-            <button
-              onClick={() => setFilterTab('ALL')}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition ${
-                filterTab === 'ALL'
-                  ? 'bg-[#24150c] text-white'
-                  : 'bg-[#faf6ee] text-[#59371d] hover:bg-[#ebdcc9] border border-[#ebdcc9]'
-              }`}
-            >
-              All Accounts ({customers.length})
-            </button>
-            <button
-              onClick={() => setFilterTab('ACTIVE_RENTALS')}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition flex items-center gap-1 ${
-                filterTab === 'ACTIVE_RENTALS'
-                  ? 'bg-[#24150c] text-white'
-                  : 'bg-[#faf6ee] text-[#59371d] hover:bg-[#ebdcc9] border border-[#ebdcc9]'
-              }`}
-            >
-              <span>Active Rentals</span>
-              <span className={`px-1 rounded text-[10px] ${filterTab === 'ACTIVE_RENTALS' ? 'bg-white/20' : 'bg-[#ebdcc9]'}`}>
-                {customers.filter(c => (c.activeRentalsCount || 0) > 0).length}
-              </span>
-            </button>
-            <button
-              onClick={() => setFilterTab('OUTSTANDING')}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition flex items-center gap-1 ${
-                filterTab === 'OUTSTANDING'
-                  ? 'bg-[#24150c] text-white'
-                  : 'bg-[#faf6ee] text-[#59371d] hover:bg-[#ebdcc9] border border-[#ebdcc9]'
-              }`}
-            >
-              <span>Outstanding Dues</span>
-              <span className={`px-1 rounded text-[10px] ${filterTab === 'OUTSTANDING' ? 'bg-white/20' : 'bg-[#ebdcc9]'}`}>
-                {customers.filter(c => (c.outstandingBalance || 0) > 0).length}
-              </span>
-            </button>
-            <button
-              onClick={() => setFilterTab('GST')}
-              className={`px-2.5 py-1 rounded text-[11px] font-semibold transition flex items-center gap-1 ${
-                filterTab === 'GST'
-                  ? 'bg-[#24150c] text-white'
-                  : 'bg-[#faf6ee] text-[#59371d] hover:bg-[#ebdcc9] border border-[#ebdcc9]'
-              }`}
-            >
-              <span>GST Registered</span>
-              <span className={`px-1 rounded text-[10px] ${filterTab === 'GST' ? 'bg-white/20' : 'bg-[#ebdcc9]'}`}>
-                {customers.filter(c => isCustomerGstRegistered(c)).length}
-              </span>
-            </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="text-[#9c826e] text-[10px] font-semibold uppercase tracking-wider">Filter:</span>
+            <div className="w-56">
+              <MultiSelectFilter
+                placeholder={`All Accounts (${customers.length})`}
+                options={[
+                  {
+                    value: 'ACTIVE_RENTALS',
+                    label: 'Active Rentals',
+                    count: customers.filter(c => (c.activeRentalsCount || 0) > 0).length,
+                  },
+                  {
+                    value: 'OUTSTANDING',
+                    label: 'Outstanding Dues',
+                    count: customers.filter(c => (c.outstandingBalance || 0) > 0).length,
+                  },
+                  {
+                    value: 'GST',
+                    label: 'GST Registered',
+                    count: customers.filter(c => isCustomerGstRegistered(c)).length,
+                  },
+                ]}
+                selectedValues={selectedFilters}
+                onChange={setSelectedFilters}
+                searchableThreshold={99}
+              />
+            </div>
           </div>
 
           <div className="text-[11px] text-[#7d6553] font-medium">

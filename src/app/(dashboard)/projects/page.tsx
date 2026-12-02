@@ -44,6 +44,7 @@ import { Project, ProjectStatus } from '@/lib/schema';
 import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus, getProjectDismantleSummary } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth/auth-context';
 import { ProjectFormModal } from '@/components/projects/ProjectFormModal';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 function getPageNumbers(currentPage: number, totalPages: number): (number | string)[] {
   if (totalPages <= 7) {
@@ -135,11 +136,14 @@ function ProjectsListContent() {
   const [projects, setProjects] = useState<Project[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [currentTab, setCurrentTab] = useState(initialStatus);
+  const [currentTab, setCurrentTab] = useState(initialStatus === 'CANCELLED' ? 'CANCELLED' : 'ALL');
+  const [statusFilters, setStatusFilters] = useState<string[]>(() =>
+    initialStatus && initialStatus !== 'ALL' && initialStatus !== 'CANCELLED' ? [initialStatus] : []
+  );
   const [searchQuery, setSearchQuery] = useState(initialSearch);
-  const [customerFilter, setCustomerFilter] = useState('ALL');
-  const [siteFilter, setSiteFilter] = useState('ALL');
-  const [supervisorFilter, setSupervisorFilter] = useState('ALL');
+  const [customerFilters, setCustomerFilters] = useState<string[]>([]);
+  const [siteFilters, setSiteFilters] = useState<string[]>([]);
+  const [supervisorFilters, setSupervisorFilters] = useState<string[]>([]);
   const [installDateFilter, setInstallDateFilter] = useState('');
   const [sortBy, setSortBy] = useState<string>('RECENT');
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
@@ -617,19 +621,21 @@ function ProjectsListContent() {
 
   const hasActiveFilters =
     currentTab !== 'ALL' ||
+    statusFilters.length > 0 ||
     Boolean(searchQuery.trim()) ||
-    customerFilter !== 'ALL' ||
-    siteFilter !== 'ALL' ||
-    supervisorFilter !== 'ALL' ||
+    customerFilters.length > 0 ||
+    siteFilters.length > 0 ||
+    supervisorFilters.length > 0 ||
     Boolean(installDateFilter) ||
     sortBy !== 'RECENT';
 
   const clearAllFilters = () => {
     setCurrentTab('ALL');
+    setStatusFilters([]);
     setSearchQuery('');
-    setCustomerFilter('ALL');
-    setSiteFilter('ALL');
-    setSupervisorFilter('ALL');
+    setCustomerFilters([]);
+    setSiteFilters([]);
+    setSupervisorFilters([]);
     setInstallDateFilter('');
     setSortBy('RECENT');
     setActiveCurrentPage(1);
@@ -653,35 +659,35 @@ function ProjectsListContent() {
         if (!hasWorked) return false;
       }
 
-      // Tab / Filter logic
-      if (currentTab === 'ALL') {
+      // Tab / Multi-Status Filter logic
+      if (currentTab === 'CANCELLED') {
+        if (p.status !== 'CANCELLED') return false;
+      } else {
         // Exclude cancelled projects from the active All Projects directory
         if (p.status === 'CANCELLED') return false;
-      } else if (currentTab === 'QUOTED') {
-        // Quoted filter: displays projects with quotations saved (draft, sent, accepted, rejected)
-        const quotedStatuses: ProjectStatus[] = [
-          'QUOTATION_DRAFT',
-          'QUOTATION_SENT',
-          'QUOTATION_ACCEPTED',
-          'QUOTATION_REJECTED'
-        ];
-        if (!quotedStatuses.includes(p.status)) return false;
-      } else if (currentTab === 'CANCELLED') {
-        if (p.status !== 'CANCELLED') return false;
-      } else if (currentTab === 'ACTIVE_RENTAL') {
-        if (p.status !== 'ACTIVE_RENTAL' && p.status !== 'INSTALLED' && p.status !== 'EXTENDED') {
-          return false;
+
+        if (statusFilters.length > 0) {
+          const quotedStatuses: ProjectStatus[] = [
+            'QUOTATION_DRAFT',
+            'QUOTATION_SENT',
+            'QUOTATION_ACCEPTED',
+            'QUOTATION_REJECTED',
+          ];
+          const matchesAnyStatus = statusFilters.some((st) => {
+            if (st === 'QUOTED') return quotedStatuses.includes(p.status);
+            if (st === 'ACTIVE_RENTAL') {
+              return p.status === 'ACTIVE_RENTAL' || p.status === 'INSTALLED' || p.status === 'EXTENDED';
+            }
+            if (st === 'OVERDUE_AMOUNT') return getProjectFinancials(p).balance > 0;
+            return p.status === st;
+          });
+          if (!matchesAnyStatus) return false;
         }
-      } else if (currentTab === 'OVERDUE_AMOUNT') {
-        if (p.status === 'CANCELLED') return false;
-        if (getProjectFinancials(p).balance <= 0) return false;
-      } else {
-        if (p.status !== currentTab) return false;
       }
 
-      if (customerFilter !== 'ALL' && p.customerName !== customerFilter) return false;
-      if (siteFilter !== 'ALL' && p.siteName !== siteFilter) return false;
-      if (supervisorFilter !== 'ALL' && p.supervisorName !== supervisorFilter) return false;
+      if (customerFilters.length > 0 && !customerFilters.includes(p.customerName)) return false;
+      if (siteFilters.length > 0 && !siteFilters.includes(p.siteName)) return false;
+      if (supervisorFilters.length > 0 && !supervisorFilters.includes(p.supervisorName || '')) return false;
 
       if (installDateFilter) {
         const pInstall = getProjectInstallDate(p).slice(0, 10);
@@ -730,7 +736,7 @@ function ProjectsListContent() {
         }
       }
     });
-  }, [projects, currentTab, searchQuery, customerFilter, siteFilter, supervisorFilter, installDateFilter, sortBy, currentUser]);
+  }, [projects, currentTab, statusFilters, searchQuery, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentUser]);
 
   const statusCounts = useMemo(() => {
     const activeProjects = projects.filter(p => p.status !== 'CANCELLED');
@@ -767,14 +773,15 @@ function ProjectsListContent() {
   }, [currentPage, totalPages, setCurrentPage]);
 
   // Reset to page 1 when search or filter values change
-  const prevFiltersRef = useRef({ searchQuery, customerFilter, siteFilter, supervisorFilter, installDateFilter, sortBy, currentTab });
+  const prevFiltersRef = useRef({ searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentTab });
   useEffect(() => {
     const prev = prevFiltersRef.current;
     const isFilterOrSearchChanged =
       prev.searchQuery !== searchQuery ||
-      prev.customerFilter !== customerFilter ||
-      prev.siteFilter !== siteFilter ||
-      prev.supervisorFilter !== supervisorFilter ||
+      prev.statusFilters !== statusFilters ||
+      prev.customerFilters !== customerFilters ||
+      prev.siteFilters !== siteFilters ||
+      prev.supervisorFilters !== supervisorFilters ||
       prev.installDateFilter !== installDateFilter ||
       prev.sortBy !== sortBy;
 
@@ -785,8 +792,8 @@ function ProjectsListContent() {
         setActiveCurrentPage(1);
       }
     }
-    prevFiltersRef.current = { searchQuery, customerFilter, siteFilter, supervisorFilter, installDateFilter, sortBy, currentTab };
-  }, [searchQuery, customerFilter, siteFilter, supervisorFilter, installDateFilter, sortBy, currentTab, isCancelledView]);
+    prevFiltersRef.current = { searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentTab };
+  }, [searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentTab, isCancelledView]);
 
   // Paginated slice for current page
   const paginatedProjects = useMemo(() => {
@@ -979,89 +986,20 @@ function ProjectsListContent() {
               )}
             </div>
 
-            {/* Filter Dropdown (in active directory) */}
+            {/* Multi-Select Status Filter Dropdown (in active directory) */}
             {!isCancelledView && (
-              <div className="relative" ref={filterRef}>
-                <button
-                  type="button"
-                  onClick={() => setFilterDropdownOpen(!filterDropdownOpen)}
-                  className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-md border transition shrink-0 cursor-pointer ${currentTab !== 'ALL'
-                      ? 'bg-[#f7f2eb] text-[#24160c] border-[#8f6541] ring-1 ring-[#8f6541]/20'
-                      : 'bg-white text-stone-700 border-[#d6c7b2] hover:bg-[#fbf9f5]'
-                    }`}
-                >
-                  <Filter className={`w-3.5 h-3.5 ${currentTab !== 'ALL' ? 'text-[#8f6541]' : 'text-stone-500'}`} />
-                  <span>{currentTab === 'ALL' ? 'Filter by Status' : activeTabObj.label}</span>
-                  {currentTab !== 'ALL' && (
-                    <span className="w-4 h-4 rounded-full bg-[#24160c] text-white text-[10px] font-bold flex items-center justify-center">
-                      {filteredProjects.length}
-                    </span>
-                  )}
-                  <ChevronDown className={`w-3.5 h-3.5 transition-transform ${filterDropdownOpen ? 'rotate-180 text-[#8f6541]' : 'text-stone-400'}`} />
-                </button>
-
-                {filterDropdownOpen && (
-                  <div className="absolute right-0 sm:left-0 mt-2 w-64 bg-white rounded-lg shadow-lg border border-[#d6c7b2] py-1 z-40">
-                    <div className="px-3 py-2 border-b border-[#f0e8db] flex items-center justify-between text-[11px] font-bold text-stone-500 uppercase tracking-wider">
-                      <span>Status Filter</span>
-                      {currentTab !== 'ALL' && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCurrentTab('ALL');
-                            setFilterDropdownOpen(false);
-                          }}
-                          className="text-[#8f6541] hover:underline font-semibold cursor-pointer"
-                        >
-                          Reset Status
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="max-h-80 overflow-y-auto py-1 text-xs divide-y divide-[#faf6ee]">
-                      {STATUS_TABS.filter(t => t.key !== 'CANCELLED').map((tab) => {
-                        const isSelected = currentTab === tab.key;
-                        const count = statusCounts[tab.key] || 0;
-                        return (
-                          <button
-                            key={tab.key}
-                            type="button"
-                            onClick={() => {
-                              setCurrentTab(tab.key);
-                              setFilterDropdownOpen(false);
-                            }}
-                            className={`w-full text-left px-3.5 py-2 flex items-center justify-between transition cursor-pointer ${isSelected
-                                ? 'bg-[#fbf7f0] text-[#24160c] font-bold'
-                                : 'text-stone-700 hover:bg-[#faf6ee]'
-                              }`}
-                          >
-                            <div className="flex items-center gap-2">
-                              <span className={`w-2 h-2 rounded-full ${tab.key === 'ALL' ? 'bg-stone-400' :
-                                  tab.key === 'NOT_INSTALLED' ? 'bg-stone-400' :
-                                    tab.key === 'QUOTED' ? 'bg-blue-600' :
-                                      tab.key === 'CONFIRMED_PROJECT' ? 'bg-amber-600' :
-                                        tab.key === 'ACTIVE_RENTAL' ? 'bg-emerald-600' :
-                                          tab.key === 'BUFFER_PERIOD' ? 'bg-orange-500' :
-                                            tab.key === 'EXTENDED' ? 'bg-teal-600' :
-                                              tab.key === 'OVERDUE_AMOUNT' ? 'bg-rose-600' :
-                                                tab.key === 'REMOVAL_PENDING' ? 'bg-amber-600' :
-                                                  'bg-stone-400'
-                                }`} />
-                              <span>{tab.label}</span>
-                            </div>
-                            <div className="flex items-center gap-1.5">
-                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${isSelected ? 'bg-[#ebdcc9] text-[#24160c] font-bold' : 'bg-stone-100 text-stone-500'
-                                }`}>
-                                {count}
-                              </span>
-                              {isSelected && <Check className="w-3.5 h-3.5 text-[#8f6541]" />}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                )}
+              <div className="w-full sm:w-56 shrink-0">
+                <MultiSelectFilter
+                  placeholder="All Statuses"
+                  options={STATUS_TABS.filter((t) => t.key !== 'ALL' && t.key !== 'CANCELLED').map((t) => ({
+                    value: t.key,
+                    label: t.label,
+                    count: statusCounts[t.key] || 0,
+                  }))}
+                  selectedValues={statusFilters}
+                  onChange={setStatusFilters}
+                  searchableThreshold={99}
+                />
               </div>
             )}
           </div>
@@ -1088,53 +1026,29 @@ function ProjectsListContent() {
 
         {/* Dedicated Attribute Filters: Customer, Site, Supervisor, Installation Date, Sort By */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2.5 border-t border-[#f0e8db] text-xs">
-          <div>
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#9c826e] mb-1">
-              Customer
-            </label>
-            <select
-              value={customerFilter}
-              onChange={(e) => setCustomerFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
-            >
-              <option value="ALL">All Customers</option>
-              {uniqueCustomers.map(c => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          </div>
+          <MultiSelectFilter
+            label="Customer"
+            placeholder="All Customers"
+            options={uniqueCustomers.map((c) => ({ value: c, label: c }))}
+            selectedValues={customerFilters}
+            onChange={setCustomerFilters}
+          />
 
-          <div>
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#9c826e] mb-1">
-              Site
-            </label>
-            <select
-              value={siteFilter}
-              onChange={(e) => setSiteFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
-            >
-              <option value="ALL">All Sites</option>
-              {uniqueSites.map(s => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-          </div>
+          <MultiSelectFilter
+            label="Site"
+            placeholder="All Sites"
+            options={uniqueSites.map((s) => ({ value: s, label: s }))}
+            selectedValues={siteFilters}
+            onChange={setSiteFilters}
+          />
 
-          <div>
-            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#9c826e] mb-1">
-              Supervisor
-            </label>
-            <select
-              value={supervisorFilter}
-              onChange={(e) => setSupervisorFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 text-xs bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
-            >
-              <option value="ALL">All Supervisors</option>
-              {uniqueSupervisors.map(sup => (
-                <option key={sup} value={sup}>{sup}</option>
-              ))}
-            </select>
-          </div>
+          <MultiSelectFilter
+            label="Supervisor"
+            placeholder="All Supervisors"
+            options={uniqueSupervisors.map((sup) => ({ value: sup, label: sup }))}
+            selectedValues={supervisorFilters}
+            onChange={setSupervisorFilters}
+          />
 
           <div>
             <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#9c826e] mb-1">

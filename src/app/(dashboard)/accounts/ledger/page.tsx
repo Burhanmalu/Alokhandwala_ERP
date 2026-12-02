@@ -19,6 +19,7 @@ import { formatINR, formatDate } from '@/lib/formatters';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
 import type { ChartOfAccount, JournalEntry } from '@/lib/schema';
+import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
 
 function StatusBadge({ status }: { status: string }) {
   const map: Record<string, string> = {
@@ -49,7 +50,7 @@ export default function GeneralLedgerPage() {
   const [journals, setJournals] = useState<JournalEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [journalSearch, setJournalSearch] = useState('');
-  const [kindFilter, setKindFilter] = useState('');
+  const [kindFilters, setKindFilters] = useState<string[]>([]);
 
   // Post Journal Modal
   const [journalModalOpen, setJournalModalOpen] = useState(false);
@@ -172,7 +173,7 @@ export default function GeneralLedgerPage() {
       !journalSearch ||
       j.entryNumber.toLowerCase().includes(journalSearch.toLowerCase()) ||
       j.narration.toLowerCase().includes(journalSearch.toLowerCase());
-    const matchesKind = !kindFilter || j.kind === kindFilter;
+    const matchesKind = kindFilters.length === 0 || kindFilters.includes(j.kind);
     return matchesSearch && matchesKind;
   });
 
@@ -257,19 +258,22 @@ export default function GeneralLedgerPage() {
         </div>
 
         <div className="flex items-center gap-2 w-full sm:w-auto">
-          <select
-            value={kindFilter}
-            onChange={(e) => setKindFilter(e.target.value)}
-            className="px-3 py-2 bg-[#fcfaf7] border border-[#e8decb] rounded-md text-xs text-stone-700 focus:outline-none focus:border-[#8f6541]"
-          >
-            <option value="">All Journal Types</option>
-            <option value="GENERAL">General</option>
-            <option value="OPENING">Opening</option>
-            <option value="CONTRA">Contra</option>
-            <option value="ADJUSTMENT">Adjustment</option>
-            <option value="PAYROLL_AUTO">Payroll Auto</option>
-            <option value="AP_AUTO">AP Auto</option>
-          </select>
+          <div className="w-52">
+            <MultiSelectFilter
+              placeholder="All Journal Types"
+              options={[
+                { value: 'GENERAL', label: 'General' },
+                { value: 'OPENING', label: 'Opening' },
+                { value: 'CONTRA', label: 'Contra' },
+                { value: 'ADJUSTMENT', label: 'Adjustment' },
+                { value: 'PAYROLL_AUTO', label: 'Payroll Auto' },
+                { value: 'AP_AUTO', label: 'AP Auto' },
+              ]}
+              selectedValues={kindFilters}
+              onChange={setKindFilters}
+              searchableThreshold={99}
+            />
+          </div>
           <span className="text-xs text-stone-500 whitespace-nowrap">{filteredJournals.length} entries</span>
         </div>
       </div>

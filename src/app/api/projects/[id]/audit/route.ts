@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbStore, DatabaseState } from '@/lib/db/store';
 import { classifyDbError } from '@/lib/db/postgres';
 import { ProjectAuditCategory, ProjectAuditService } from '@/lib/services/project-audit-service';
+import { parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,7 +28,7 @@ export async function GET(
     }
 
     const { searchParams } = new URL(req.url);
-    const category = (searchParams.get('category') || 'ALL').toUpperCase();
+    const categories = parseMultiParam(searchParams, 'category').map((c) => c.toUpperCase());
     const sort = searchParams.get('sort') === 'oldest' ? 'oldest' : 'newest';
     const q = (searchParams.get('q') || '').trim().toLowerCase();
     const fromDate = searchParams.get('from') || '';
@@ -37,8 +38,8 @@ export async function GET(
 
     let timeline = ProjectAuditService.buildProjectTimeline(state, project.id);
 
-    if (category !== 'ALL') {
-      timeline = timeline.filter((e) => e.category === (category as ProjectAuditCategory));
+    if (categories.length > 0) {
+      timeline = timeline.filter((e) => categories.includes(e.category));
     }
     if (fromDate) {
       timeline = timeline.filter((e) => e.eventDate >= fromDate);
