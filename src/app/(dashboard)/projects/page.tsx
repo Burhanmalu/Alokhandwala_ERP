@@ -40,7 +40,7 @@ import {
   ChevronLeft,
   ArrowUpDown
 } from 'lucide-react';
-import { Project, ProjectStatus } from '@/lib/schema';
+import { Project, ProjectColor, ProjectStatus } from '@/lib/schema';
 import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus, getProjectDismantleSummary } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth/auth-context';
 import { ProjectFormModal } from '@/components/projects/ProjectFormModal';
@@ -57,6 +57,70 @@ function getPageNumbers(currentPage: number, totalPages: number): (number | stri
     return [1, '...', totalPages - 4, totalPages - 3, totalPages - 2, totalPages - 1, totalPages];
   }
   return [1, '...', currentPage - 1, currentPage, currentPage + 1, '...', totalPages];
+}
+
+const PROJECT_COLOR_META: Record<
+  ProjectColor,
+  {
+    label: string;
+    shortLabel: string;
+    pillActive: string;
+    pillInactive: string;
+    dotClass: string;
+    badgeClass: string;
+    rowClass: string;
+    mobileRowClass: string;
+  }
+> = {
+  GREEN: {
+    label: 'Green – Completed',
+    shortLabel: 'Green',
+    pillActive: 'bg-emerald-700 text-white border-emerald-800 shadow-xs',
+    pillInactive: 'bg-emerald-50 text-emerald-900 border-emerald-200 hover:bg-emerald-100',
+    dotClass: 'bg-emerald-500',
+    badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
+    rowClass: 'bg-emerald-50/85 hover:bg-emerald-100/80',
+    mobileRowClass: 'bg-emerald-50/85',
+  },
+  BLUE: {
+    label: 'Blue – Removal / Payment Pending',
+    shortLabel: 'Blue',
+    pillActive: 'bg-sky-700 text-white border-sky-800 shadow-xs',
+    pillInactive: 'bg-sky-50 text-sky-900 border-sky-200 hover:bg-sky-100',
+    dotClass: 'bg-sky-500',
+    badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
+    rowClass: 'bg-sky-50/85 hover:bg-sky-100/80',
+    mobileRowClass: 'bg-sky-50/85',
+  },
+  RED: {
+    label: 'Red – Attention Required',
+    shortLabel: 'Red',
+    pillActive: 'bg-rose-700 text-white border-rose-800 shadow-xs',
+    pillInactive: 'bg-rose-50 text-rose-900 border-rose-200 hover:bg-rose-100',
+    dotClass: 'bg-rose-600',
+    badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
+    rowClass: 'bg-rose-50/85 hover:bg-rose-100/80',
+    mobileRowClass: 'bg-rose-50/85',
+  },
+  WHITE: {
+    label: 'White – Currently Working',
+    shortLabel: 'White',
+    pillActive: 'bg-[#24160c] text-[#faf6ee] border-[#24160c] shadow-xs',
+    pillInactive: 'bg-white text-stone-700 border-[#d6c7b2] hover:bg-[#fbf7f0]',
+    dotClass: 'bg-stone-400',
+    badgeClass: 'bg-white text-stone-700 border-stone-300',
+    rowClass: 'hover:bg-[#fcfbf9]',
+    mobileRowClass: '',
+  },
+};
+
+function getEffectiveProjectColor(p: Project, finBalance: number, isDismantleCompleted: boolean): ProjectColor {
+  if (p.projectColor && PROJECT_COLOR_META[p.projectColor]) {
+    return p.projectColor;
+  }
+  if (isDismantleCompleted && finBalance <= 0) return 'GREEN';
+  if (p.status === 'REMOVAL_PENDING' || (isDismantleCompleted && finBalance > 0)) return 'BLUE';
+  return 'WHITE';
 }
 
 const STATUS_TABS: { key: string; label: string }[] = [
@@ -131,6 +195,7 @@ function ProjectsListContent() {
   const searchParams = useSearchParams();
   const initialStatus = searchParams.get('status') || 'ALL';
   const initialSearch = searchParams.get('search') || '';
+  const initialCustomerId = searchParams.get('customerId') || '';
 
   const { can, currentUser } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -144,8 +209,11 @@ function ProjectsListContent() {
   const [customerFilters, setCustomerFilters] = useState<string[]>([]);
   const [siteFilters, setSiteFilters] = useState<string[]>([]);
   const [supervisorFilters, setSupervisorFilters] = useState<string[]>([]);
+  const [colorFilters, setColorFilters] = useState<ProjectColor[]>([]);
+  const [balanceFilter, setBalanceFilter] = useState<'ALL' | 'OUTSTANDING' | 'ZERO'>('ALL');
   const [installDateFilter, setInstallDateFilter] = useState('');
   const [sortBy, setSortBy] = useState<string>('RECENT');
+  const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
   const [filterDropdownOpen, setFilterDropdownOpen] = useState(false);
   const filterRef = React.useRef<HTMLDivElement>(null);
 
@@ -626,6 +694,8 @@ function ProjectsListContent() {
     customerFilters.length > 0 ||
     siteFilters.length > 0 ||
     supervisorFilters.length > 0 ||
+    colorFilters.length > 0 ||
+    balanceFilter !== 'ALL' ||
     Boolean(installDateFilter) ||
     sortBy !== 'RECENT';
 
@@ -636,11 +706,21 @@ function ProjectsListContent() {
     setCustomerFilters([]);
     setSiteFilters([]);
     setSupervisorFilters([]);
+    setColorFilters([]);
+    setBalanceFilter('ALL');
     setInstallDateFilter('');
     setSortBy('RECENT');
     setActiveCurrentPage(1);
     setCancelledCurrentPage(1);
   };
+
+  const advancedFilterCount =
+    (customerFilters.length > 0 ? 1 : 0) +
+    (siteFilters.length > 0 ? 1 : 0) +
+    (supervisorFilters.length > 0 ? 1 : 0) +
+    (balanceFilter !== 'ALL' ? 1 : 0) +
+    (installDateFilter ? 1 : 0) +
+    (sortBy !== 'RECENT' ? 1 : 0);
 
   const filteredProjects = useMemo(() => {
     const list = projects.filter(p => {
@@ -685,9 +765,25 @@ function ProjectsListContent() {
         }
       }
 
+      if (initialCustomerId && p.customerId !== initialCustomerId) return false;
       if (customerFilters.length > 0 && !customerFilters.includes(p.customerName)) return false;
       if (siteFilters.length > 0 && !siteFilters.includes(p.siteName)) return false;
       if (supervisorFilters.length > 0 && !supervisorFilters.includes(p.supervisorName || '')) return false;
+
+      const finForFilter = getProjectFinancials(p);
+      const disForFilter = getProjectDismantleSummary(p);
+      const dismantleDoneForFilter =
+        disForFilter.totalUnits > 0
+          ? disForFilter.allDismantled
+          : p.dismantleStatus === 'COMPLETED' ||
+            p.status === 'CLOSED' ||
+            p.status === 'RETURNED_RECONCILIATION' ||
+            Boolean(p.actualDismantlingDate);
+      const effectiveColor = getEffectiveProjectColor(p, finForFilter.balance, dismantleDoneForFilter);
+
+      if (colorFilters.length > 0 && !colorFilters.includes(effectiveColor)) return false;
+      if (balanceFilter === 'OUTSTANDING' && finForFilter.balance <= 0) return false;
+      if (balanceFilter === 'ZERO' && finForFilter.balance > 0) return false;
 
       if (installDateFilter) {
         const pInstall = getProjectInstallDate(p).slice(0, 10);
@@ -700,8 +796,11 @@ function ProjectsListContent() {
         const matchCust = p.customerName.toLowerCase().includes(q);
         const matchSite = p.siteName.toLowerCase().includes(q);
         const matchSup = (p.supervisorName || '').toLowerCase().includes(q);
+        const matchPhone = (p.customerPhone || '').toLowerCase().includes(q);
+        const matchContact = (p.contactNumber || '').toLowerCase().includes(q);
+        const matchRef = (p.excelRefId || '').toLowerCase().includes(q);
         const matchReason = (p.cancellationReason || '').toLowerCase().includes(q);
-        if (!matchCode && !matchCust && !matchSite && !matchSup && !matchReason) return false;
+        if (!matchCode && !matchCust && !matchSite && !matchSup && !matchPhone && !matchContact && !matchRef && !matchReason) return false;
       }
 
       return true;
@@ -736,7 +835,26 @@ function ProjectsListContent() {
         }
       }
     });
-  }, [projects, currentTab, statusFilters, searchQuery, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentUser]);
+  }, [projects, currentTab, statusFilters, searchQuery, customerFilters, siteFilters, supervisorFilters, colorFilters, balanceFilter, installDateFilter, sortBy, currentUser, initialCustomerId]);
+
+  const colorCounts = useMemo(() => {
+    const active = projects.filter(p => p.status !== 'CANCELLED');
+    const counts: Record<ProjectColor, number> = { GREEN: 0, BLUE: 0, RED: 0, WHITE: 0 };
+    active.forEach(p => {
+      const fin = getProjectFinancials(p);
+      const dis = getProjectDismantleSummary(p);
+      const disDone =
+        dis.totalUnits > 0
+          ? dis.allDismantled
+          : p.dismantleStatus === 'COMPLETED' ||
+            p.status === 'CLOSED' ||
+            p.status === 'RETURNED_RECONCILIATION' ||
+            Boolean(p.actualDismantlingDate);
+      const c = getEffectiveProjectColor(p, fin.balance, disDone);
+      counts[c] += 1;
+    });
+    return counts;
+  }, [projects]);
 
   const statusCounts = useMemo(() => {
     const activeProjects = projects.filter(p => p.status !== 'CANCELLED');
@@ -773,7 +891,7 @@ function ProjectsListContent() {
   }, [currentPage, totalPages, setCurrentPage]);
 
   // Reset to page 1 when search or filter values change
-  const prevFiltersRef = useRef({ searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentTab });
+  const prevFiltersRef = useRef({ searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, colorFilters, balanceFilter, installDateFilter, sortBy, currentTab });
   useEffect(() => {
     const prev = prevFiltersRef.current;
     const isFilterOrSearchChanged =
@@ -782,6 +900,8 @@ function ProjectsListContent() {
       prev.customerFilters !== customerFilters ||
       prev.siteFilters !== siteFilters ||
       prev.supervisorFilters !== supervisorFilters ||
+      prev.colorFilters !== colorFilters ||
+      prev.balanceFilter !== balanceFilter ||
       prev.installDateFilter !== installDateFilter ||
       prev.sortBy !== sortBy;
 
@@ -792,8 +912,8 @@ function ProjectsListContent() {
         setActiveCurrentPage(1);
       }
     }
-    prevFiltersRef.current = { searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentTab };
-  }, [searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, installDateFilter, sortBy, currentTab, isCancelledView]);
+    prevFiltersRef.current = { searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, colorFilters, balanceFilter, installDateFilter, sortBy, currentTab };
+  }, [searchQuery, statusFilters, customerFilters, siteFilters, supervisorFilters, colorFilters, balanceFilter, installDateFilter, sortBy, currentTab, isCancelledView]);
 
   // Paginated slice for current page
   const paginatedProjects = useMemo(() => {
@@ -874,13 +994,13 @@ function ProjectsListContent() {
       )}
 
       {/* Header Banner */}
-      <div className="bg-[#24160c] border border-[#19100a] rounded-lg p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+      <div className="bg-[#24160c] border border-[#19100a] rounded-lg p-4 sm:p-5 text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 shadow-sm">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="text-[11px] font-mono tracking-widest text-[#c79e7c] uppercase">Commercial Operations</span>
           </div>
-          <h1 className="text-xl font-bold tracking-tight text-white flex items-center gap-2">
-            <FolderKanban className="w-5 h-5 text-[#c79e7c]" />
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-white flex items-center gap-2">
+            <FolderKanban className="w-5 h-5 text-[#c79e7c] shrink-0" />
             <span>
               {currentUser.role === 'WORKER'
                 ? 'Assigned Sites'
@@ -891,10 +1011,10 @@ function ProjectsListContent() {
           </h1>
         </div>
 
-        <div className="flex items-center gap-2.5">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             onClick={exportToCSV}
-            className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-stone-200 bg-[#382315] hover:bg-[#4a301e] border border-[#523622] rounded-md transition shadow-xs cursor-pointer"
+            className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 text-xs font-semibold text-stone-200 bg-[#382315] hover:bg-[#4a301e] border border-[#523622] rounded-md transition shadow-xs cursor-pointer min-h-[40px] sm:min-h-0"
           >
             <Download className="w-3.5 h-3.5 text-[#c79e7c]" />
             <span>Export CSV</span>
@@ -903,7 +1023,7 @@ function ProjectsListContent() {
           {can('PROJECT_CREATE_INSPECTION') && (
             <button
               onClick={handleAddProjectClick}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-bold text-[#1c120c] bg-[#c79e7c] hover:bg-[#dfcbab] rounded-md shadow-xs transition cursor-pointer"
+              className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 sm:py-2 text-xs font-bold text-[#1c120c] bg-[#c79e7c] hover:bg-[#dfcbab] rounded-md shadow-xs transition cursor-pointer min-h-[40px] sm:min-h-0"
             >
               <Plus className="w-4 h-4" />
               <span>Add Project</span>
@@ -913,18 +1033,19 @@ function ProjectsListContent() {
       </div>
 
       {/* Top Folder Navigation: Active Directory vs Cancelled Archive */}
-      <div className="flex items-center gap-2 border-b border-[#e5dac8] pb-1">
+      <div className="grid grid-cols-2 sm:flex sm:items-center gap-1.5 sm:gap-2 border-b border-[#e5dac8] pb-1">
         <button
           type="button"
           onClick={() => setCurrentTab('ALL')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition -mb-[5px] cursor-pointer ${!isCancelledView
+          className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 text-xs font-bold border-b-2 transition -mb-[5px] cursor-pointer whitespace-nowrap min-h-[42px] ${!isCancelledView
               ? 'border-[#8f6541] text-[#24160c] bg-white rounded-t-lg'
               : 'border-transparent text-stone-600 hover:text-[#24160c] hover:bg-[#fbf9f5] rounded-t-lg'
             }`}
         >
-          <FolderKanban className={`w-4 h-4 ${!isCancelledView ? 'text-[#8f6541]' : 'text-stone-400'}`} />
-          <span>Active Projects Directory</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${!isCancelledView ? 'bg-[#24160c] text-white' : 'bg-[#ebdcc9] text-[#24160c]'
+          <FolderKanban className={`w-4 h-4 shrink-0 ${!isCancelledView ? 'text-[#8f6541]' : 'text-stone-400'}`} />
+          <span className="sm:hidden truncate">Active</span>
+          <span className="hidden sm:inline">Active Projects Directory</span>
+          <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 ${!isCancelledView ? 'bg-[#24160c] text-white' : 'bg-[#ebdcc9] text-[#24160c]'
             }`}>
             {statusCounts.ALL || 0}
           </span>
@@ -933,14 +1054,15 @@ function ProjectsListContent() {
         <button
           type="button"
           onClick={() => setCurrentTab('CANCELLED')}
-          className={`flex items-center gap-2 px-4 py-2.5 text-xs font-bold border-b-2 transition -mb-[5px] cursor-pointer ${isCancelledView
+          className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 text-xs font-bold border-b-2 transition -mb-[5px] cursor-pointer whitespace-nowrap min-h-[42px] ${isCancelledView
               ? 'border-rose-600 text-rose-900 bg-white rounded-t-lg'
               : 'border-transparent text-stone-600 hover:text-rose-900 hover:bg-rose-50/50 rounded-t-lg'
             }`}
         >
-          <Ban className={`w-4 h-4 ${isCancelledView ? 'text-rose-600' : 'text-stone-400'}`} />
-          <span>Cancelled Projects Folder</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${isCancelledView ? 'bg-rose-700 text-white' : 'bg-stone-200 text-stone-700'
+          <Ban className={`w-4 h-4 shrink-0 ${isCancelledView ? 'text-rose-600' : 'text-stone-400'}`} />
+          <span className="sm:hidden truncate">Cancelled</span>
+          <span className="hidden sm:inline">Cancelled Projects Folder</span>
+          <span className={`px-1.5 sm:px-2 py-0.5 rounded-full text-[10px] font-mono font-bold shrink-0 ${isCancelledView ? 'bg-rose-700 text-white' : 'bg-stone-200 text-stone-700'
             }`}>
             {statusCounts.CANCELLED || 0}
           </span>
@@ -961,24 +1083,24 @@ function ProjectsListContent() {
       )}
 
       {/* Filter and Search Bar */}
-      <div className="bg-white p-3.5 rounded-lg border border-[#e8decb] space-y-3 shadow-2xs">
-        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
-          <div className="flex flex-1 items-center gap-2">
-            {/* Search Box */}
-            <div className="relative flex-1">
-              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+      <div className="bg-white p-3 sm:p-3.5 rounded-lg border border-[#e8decb] space-y-3 shadow-2xs">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-2.5 sm:gap-3">
+          <div className="flex flex-col sm:flex-row flex-1 items-stretch sm:items-center gap-2.5">
+            {/* Search Box (Full Width on Mobile) */}
+            <div className="relative flex-1 w-full">
+              <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
-                placeholder={isCancelledView ? "Search cancelled projects by code, customer, or reason..." : "Search projects by code, customer name, site, or supervisor..."}
+                placeholder={isCancelledView ? "Search cancelled projects by code, customer, or reason..." : "Search projects by code, customer, mobile, site, or staff..."}
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full pl-9 pr-8 py-1.5 text-xs bg-[#fbf9f5] border border-[#d6c7b2] rounded-md focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none text-stone-800 transition"
+                className="w-full pl-9 pr-9 py-2.5 sm:py-1.5 text-sm sm:text-xs bg-[#fbf9f5] border border-[#d6c7b2] rounded-md focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none text-stone-800 transition"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-0.5"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-stone-400 hover:text-stone-700 p-1.5"
                   title="Clear search"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -986,7 +1108,7 @@ function ProjectsListContent() {
               )}
             </div>
 
-            {/* Multi-Select Status Filter Dropdown (in active directory) */}
+            {/* Multi-Select Status Filter Dropdown (Full Width on Mobile) */}
             {!isCancelledView && (
               <div className="w-full sm:w-56 shrink-0">
                 <MultiSelectFilter
@@ -1005,27 +1127,94 @@ function ProjectsListContent() {
           </div>
 
           {/* Status Count and Clear All Pill */}
-          <div className="flex items-center gap-2 text-xs text-stone-500 font-medium self-end sm:self-center whitespace-nowrap">
-            {hasActiveFilters && (
-              <button
-                type="button"
-                onClick={clearAllFilters}
-                className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#fbf7f0] text-[#714f36] hover:text-[#24160c] border border-[#ebdcc9] rounded-md text-[11px] font-semibold cursor-pointer"
-                title="Reset all filters"
-              >
-                <X className="w-3 h-3" />
-                <span>Clear Filters</span>
-              </button>
-            )}
+          <div className="flex items-center justify-between sm:justify-end gap-2 text-xs text-stone-500 font-medium whitespace-nowrap">
             <span>
               {isCancelledView ? 'Cancelled Projects:' : 'Projects Found:'}{' '}
               <span className="font-bold text-[#24160c]">{filteredProjects.length}</span>
             </span>
+            {hasActiveFilters && (
+              <button
+                type="button"
+                onClick={clearAllFilters}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 sm:py-1 bg-[#fbf7f0] text-[#714f36] hover:text-[#24160c] border border-[#ebdcc9] rounded-md text-xs sm:text-[11px] font-semibold cursor-pointer"
+                title="Reset all filters"
+              >
+                <X className="w-3 h-3" />
+                <span>Clear All</span>
+              </button>
+            )}
           </div>
         </div>
 
-        {/* Dedicated Attribute Filters: Customer, Site, Supervisor, Installation Date, Sort By */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5 pt-2.5 border-t border-[#f0e8db] text-xs">
+        {/* Project Colour Filter Chips (Horizontally Scrollable on Mobile, Wrapped on Desktop) */}
+        {!isCancelledView && (
+          <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap pt-2.5 pb-1 border-t border-[#f0e8db] -mx-0.5 px-0.5">
+            <button
+              type="button"
+              onClick={() => setColorFilters([])}
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${
+                colorFilters.length === 0
+                  ? 'bg-[#24160c] text-[#faf6ee] border-[#24160c]'
+                  : 'bg-[#fbf9f5] text-stone-700 border-[#d6c7b2] hover:bg-[#f0e8db]'
+              }`}
+            >
+              All Projects ({statusCounts.ALL || 0})
+            </button>
+            {(['GREEN', 'BLUE', 'RED', 'WHITE'] as ProjectColor[]).map((col) => {
+              const meta = PROJECT_COLOR_META[col];
+              const isSelected = colorFilters.includes(col);
+              return (
+                <button
+                  key={col}
+                  type="button"
+                  onClick={() =>
+                    setColorFilters((prev) =>
+                      prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
+                    )
+                  }
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${
+                    isSelected ? meta.pillActive : meta.pillInactive
+                  }`}
+                >
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : meta.dotClass}`} />
+                  <span>{meta.label}</span>
+                  <span className="font-mono opacity-80">({colorCounts[col] || 0})</span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {/* Mobile Collapsible Advanced Filters Toggle */}
+        <div className="md:hidden pt-2 border-t border-[#f0e8db]">
+          <button
+            type="button"
+            onClick={() => setAdvancedFiltersOpen((prev) => !prev)}
+            className="w-full flex items-center justify-between px-3 py-2.5 rounded-md bg-[#fbf9f5] hover:bg-[#f4ede2] border border-[#e5dac8] text-xs font-bold text-[#24160c] transition cursor-pointer min-h-[40px]"
+          >
+            <span className="flex items-center gap-2">
+              <Filter className="w-3.5 h-3.5 text-[#8f6541]" />
+              <span>Advanced Filters</span>
+              {advancedFilterCount > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-[#24160c] text-[#faf6ee] text-[10px] font-mono">
+                  {advancedFilterCount}
+                </span>
+              )}
+            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-[#8f6541] transition-transform duration-200 ${
+                advancedFiltersOpen ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+        </div>
+
+        {/* Dedicated Attribute Filters: Customer, Site, Supervisor, Balance, Installation Date, Sort By */}
+        <div
+          className={`${
+            advancedFiltersOpen ? 'grid' : 'hidden md:grid'
+          } grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2.5 md:border-t border-[#f0e8db] text-xs`}
+        >
           <MultiSelectFilter
             label="Customer"
             placeholder="All Customers"
@@ -1049,6 +1238,21 @@ function ProjectsListContent() {
             selectedValues={supervisorFilters}
             onChange={setSupervisorFilters}
           />
+
+          <div>
+            <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#9c826e] mb-1">
+              Outstanding Balance
+            </label>
+            <select
+              value={balanceFilter}
+              onChange={(e) => setBalanceFilter(e.target.value as 'ALL' | 'OUTSTANDING' | 'ZERO')}
+              className="w-full px-2.5 py-1.5 text-xs bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none cursor-pointer"
+            >
+              <option value="ALL">All Balances</option>
+              <option value="OUTSTANDING">Outstanding (&gt; ₹0)</option>
+              <option value="ZERO">Settled (₹0)</option>
+            </select>
+          </div>
 
           <div>
             <label className="block text-[10px] font-semibold uppercase tracking-wider text-[#9c826e] mb-1">
@@ -1102,13 +1306,13 @@ function ProjectsListContent() {
       )}
 
       {/* Projects Directory Container */}
-      <div className="bg-white rounded-lg border border-[#e8decb] shadow-2xs overflow-hidden">
-        {/* Mobile View */}
-        <div className="block md:hidden divide-y divide-[#f0e8db]">
+      <div className="md:bg-white md:rounded-lg md:border md:border-[#e8decb] md:shadow-2xs overflow-hidden">
+        {/* Mobile View (< 768px): Responsive Project Cards */}
+        <div className="block md:hidden space-y-3">
           {loading ? (
-            <div className="p-8 text-center text-xs text-stone-400">Loading project records...</div>
+            <div className="p-8 bg-white rounded-xl border border-[#e8decb] text-center text-sm text-stone-400">Loading project records...</div>
           ) : filteredProjects.length === 0 ? (
-            <div className="p-8 text-center">
+            <div className="p-8 bg-white rounded-xl border border-[#e8decb] text-center">
               <FolderKanban className="w-8 h-8 text-stone-300 mx-auto mb-2" />
               <p className="font-semibold text-stone-700 text-sm">
                 {isCancelledView ? 'No cancelled projects' : 'No active project records found'}
@@ -1124,7 +1328,7 @@ function ProjectsListContent() {
                 <button
                   type="button"
                   onClick={handleAddProjectClick}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#24160c] text-white rounded-md text-xs font-semibold hover:bg-[#382315] transition cursor-pointer"
+                  className="inline-flex items-center gap-1.5 px-4 py-2.5 bg-[#24160c] text-white rounded-md text-xs font-semibold hover:bg-[#382315] transition cursor-pointer min-h-[40px]"
                 >
                   <Plus className="w-3.5 h-3.5 text-[#c79e7c]" />
                   <span>Add Project</span>
@@ -1134,7 +1338,6 @@ function ProjectsListContent() {
           ) : (
             paginatedProjects.map((p) => {
               const badge = getStatusBadgeConfig(p.status);
-              const preInstall = isPreInstallation(p.status, p.actualInstallationDate);
               const installDate = getProjectInstallDate(p);
               const removalDate = getProjectRemovalDate(p);
               const fin = getProjectFinancials(p);
@@ -1146,43 +1349,56 @@ function ProjectsListContent() {
                     p.status === 'CLOSED' ||
                     p.status === 'RETURNED_RECONCILIATION' ||
                     Boolean(p.actualDismantlingDate);
-              const rowHighlightClass = disSummary.hasDismantledWithBalance
-                ? 'bg-rose-50/85'
-                : isDismantleCompleted
-                ? fin.balance > 0
-                  ? 'bg-rose-50/85'
-                  : 'bg-emerald-50/85'
-                : '';
+              const effColor = getEffectiveProjectColor(p, fin.balance, isDismantleCompleted);
+              const colorMeta = PROJECT_COLOR_META[effColor];
+              const cardThemeClass =
+                effColor === 'GREEN'
+                  ? 'bg-emerald-50/90 border-emerald-200'
+                  : effColor === 'BLUE'
+                  ? 'bg-sky-50/90 border-sky-200'
+                  : effColor === 'RED'
+                  ? 'bg-rose-50/90 border-rose-200'
+                  : 'bg-white border-[#e5dac8]';
 
               return (
-                <div key={p.id} className={`p-4 space-y-3 text-xs ${rowHighlightClass}`}>
-                  <div className="flex items-center justify-between gap-2">
-                    <Link href={`/projects/${p.id}`} className="font-mono font-bold text-[#24160c] text-sm hover:underline">
-                      {p.projectCode}
-                    </Link>
-                    <div className="flex items-center gap-1.5 flex-wrap justify-end">
-                      <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
-                        <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
-                        <span>{badge.label}</span>
-                      </span>
-                      {disSummary.dismantledCount > 0 && !disSummary.allDismantled && (
-                        <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
-                          {disSummary.dismantledCount} / {disSummary.totalUnits} Dismantled
+                <div key={p.id} className={`rounded-xl border p-4 shadow-2xs space-y-3 ${cardThemeClass}`}>
+                  {/* Top Section: Project ID, Status & Colour Badges, Customer Name */}
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <Link href={`/projects/${p.id}`} className="font-mono font-bold text-[#24160c] text-sm hover:underline">
+                        {p.projectCode}
+                      </Link>
+                      <div className="flex items-center gap-1 flex-wrap justify-end">
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
+                          <span>{badge.label}</span>
                         </span>
-                      )}
+                        <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${colorMeta.badgeClass}`}>
+                          <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorMeta.dotClass}`} />
+                          <span>{colorMeta.shortLabel}</span>
+                        </span>
+                        {p.manualVerificationRequired && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
+                            <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                            <span>Verify</span>
+                          </span>
+                        )}
+                        {disSummary.dismantledCount > 0 && !disSummary.allDismantled && (
+                          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
+                            {disSummary.dismantledCount}/{disSummary.totalUnits} Dismantled
+                          </span>
+                        )}
+                      </div>
                     </div>
+                    <div className="font-bold text-[#24160c] text-[15px] leading-snug break-words">{p.customerName}</div>
+                    {p.customerPhone && (
+                      <div className="text-xs font-mono text-stone-500">{p.customerPhone}</div>
+                    )}
                   </div>
 
-                  <div>
-                    <div className="font-bold text-[#24160c] text-sm">{p.customerName}</div>
-                    <div className="text-stone-500 text-xs flex items-center gap-1 mt-0.5">
-                      <Building2 className="w-3.5 h-3.5 text-stone-400 shrink-0" />
-                      <span className="truncate">{p.siteName}</span>
-                    </div>
-                  </div>
-
+                  {/* Middle Section: Site Name, Supervisor, Installation Date, Removal Date */}
                   {isCancelledView ? (
-                    <div className="bg-rose-50/60 p-2.5 rounded-md border border-rose-200/60 text-[11px] space-y-1">
+                    <div className="bg-rose-50/70 p-3 rounded-lg border border-rose-200/70 text-xs space-y-1">
                       <div className="text-rose-900">
                         <strong className="text-rose-950">Cancelled:</strong> {formatDate(p.cancelledAt || p.updatedAt)}
                       </div>
@@ -1190,114 +1406,107 @@ function ProjectsListContent() {
                         <strong className="text-rose-950">Reason:</strong> {p.cancellationReason || 'Pre-installation cancellation'}
                       </div>
                       {p.cancelledByName && (
-                        <div className="text-[10px] text-rose-700">
-                          By: {p.cancelledByName}
-                        </div>
+                        <div className="text-[11px] text-rose-700">By: {p.cancelledByName}</div>
                       )}
                     </div>
                   ) : (
-                    <div className="grid grid-cols-2 gap-2 pt-2 border-t border-[#f0e8db] text-[11px]">
-                      <div>
-                        <span className="text-stone-400 block">Supervisor:</span>
-                        <span className="font-medium text-stone-700">{p.supervisorName || '—'}</span>
-                      </div>
-                      <div>
-                        <span className="text-stone-400 block">Follow-up Date:</span>
-                        {(() => {
-                          if (!p.followUpDate) return <span className="font-mono font-medium text-stone-400">—</span>;
-                          const fStatus = getFollowUpStatus(p.followUpDate, removalDate, p.status);
-                          return (
-                            <span
-                              className={`font-mono font-semibold inline-flex items-center gap-1 ${fStatus.isOverdue || fStatus.isDueToday ? 'text-rose-700' : 'text-stone-800'
-                                }`}
-                            >
-                              {formatDate(p.followUpDate)}
-                              {fStatus.isOverdue && (
-                                <span className="px-1 py-0.2 rounded bg-rose-100 text-rose-800 text-[9px] font-sans font-bold uppercase">
-                                  Overdue
-                                </span>
-                              )}
-                              {fStatus.isDueToday && (
-                                <span className="px-1 py-0.2 rounded bg-amber-100 text-amber-800 text-[9px] font-sans font-bold uppercase">
-                                  Today
-                                </span>
-                              )}
-                            </span>
-                          );
-                        })()}
-                      </div>
-                      <div>
-                        <span className="text-stone-400 block">Installation Date:</span>
-                        <span className="font-mono text-stone-800">
-                          {isDateNotApplicableStatus(p.status) || !installDate ? 'N/A' : formatDate(installDate)}
-                        </span>
-                      </div>
-                      <div>
-                        <span className="text-stone-400 block">Removal Date:</span>
-                        <span className="font-mono text-stone-800">
-                          {isDateNotApplicableStatus(p.status) || !removalDate ? 'N/A' : formatDate(removalDate)}
-                        </span>
-                      </div>
-                      {(() => {
-                        if (disSummary.allDismantled) {
-                          return (
-                            <div className="col-span-2 flex items-center justify-between pt-1">
-                              <span className="text-stone-400">Remaining Days:</span>
-                              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold border bg-stone-100 text-stone-700 border-stone-300">
-                                <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
-                                <span>Dismantled</span>
+                    <>
+                      <div className="grid grid-cols-2 gap-x-3 gap-y-2 pt-2.5 border-t border-black/10 text-[13px]">
+                        <div className="col-span-2 flex items-start gap-1.5 text-stone-700">
+                          <Building2 className="w-4 h-4 text-[#8f6541] shrink-0 mt-0.5" />
+                          <span className="font-medium break-words">{p.siteName}</span>
+                        </div>
+                        <div>
+                          <span className="text-stone-500 block text-[11px]">Supervisor</span>
+                          <span className="font-semibold text-stone-800">{p.supervisorName || '—'}</span>
+                        </div>
+                        <div>
+                          <span className="text-stone-500 block text-[11px]">Follow-up Date</span>
+                          {(() => {
+                            if (!p.followUpDate) return <span className="font-mono text-stone-400">—</span>;
+                            const fStatus = getFollowUpStatus(p.followUpDate, removalDate, p.status);
+                            return (
+                              <span className={`font-mono font-semibold inline-flex items-center gap-1 ${fStatus.isOverdue || fStatus.isDueToday ? 'text-rose-700' : 'text-stone-800'}`}>
+                                {formatDate(p.followUpDate)}
                               </span>
-                            </div>
-                          );
-                        }
-                        const effectiveRem =
-                          p.scaffoldingItems && p.scaffoldingItems.length > 0
-                            ? removalDate
-                            : p.bufferEndDate || removalDate;
-                        const remInfo = getRemainingDaysInfo(effectiveRem, p.status);
-                        return (
-                          <div className="col-span-2 flex items-center justify-between pt-1">
-                            <span className="text-stone-400">Remaining Days:</span>
-                            <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold border ${remInfo.badgeClass}`}>
-                              <span className={`w-1.5 h-1.5 rounded-full ${remInfo.dotClass}`} />
-                              <span>{remInfo.label}</span>
-                            </span>
-                          </div>
-                        );
-                      })()}
-                      <div className="col-span-2 grid grid-cols-3 gap-2 pt-1.5 border-t border-[#f7f2eb]">
-                        <div>
-                          <span className="text-stone-400 block text-[10px]">Total</span>
-                          <span className="font-mono font-bold text-[#24160c]">{formatINR(fin.total, false)}</span>
+                            );
+                          })()}
                         </div>
                         <div>
-                          <span className="text-stone-400 block text-[10px]">Received</span>
-                          <span className="font-mono font-semibold text-emerald-700">{formatINR(fin.received, false)}</span>
+                          <span className="text-stone-500 block text-[11px]">Installation Date</span>
+                          <span className="font-mono font-medium text-stone-800">
+                            {isDateNotApplicableStatus(p.status) || !installDate ? 'N/A' : formatDate(installDate)}
+                          </span>
                         </div>
                         <div>
-                          <span className="text-stone-400 block text-[10px]">Balance</span>
-                          <span className={`font-mono font-bold ${fin.balance > 0 ? 'text-amber-800' : 'text-emerald-700'}`}>
-                            {formatINR(fin.balance, false)}
+                          <span className="text-stone-500 block text-[11px]">Removal Date</span>
+                          <span className="font-mono font-medium text-stone-800">
+                            {isDateNotApplicableStatus(p.status) || !removalDate ? 'N/A' : formatDate(removalDate)}
                           </span>
                         </div>
                       </div>
-                    </div>
+
+                      {/* Bottom Section: Total, Received, Balance, Remaining Days */}
+                      <div className="pt-2.5 border-t border-black/10 space-y-2.5">
+                        <div className="grid grid-cols-3 gap-2">
+                          <div>
+                            <span className="text-stone-500 block text-[11px]">Total</span>
+                            <span className="font-mono font-bold text-sm text-[#24160c]">{formatINR(fin.total, false)}</span>
+                          </div>
+                          <div>
+                            <span className="text-stone-500 block text-[11px]">Received</span>
+                            <span className="font-mono font-semibold text-sm text-emerald-700">{formatINR(fin.received, false)}</span>
+                          </div>
+                          <div>
+                            <span className="text-stone-500 block text-[11px]">Balance</span>
+                            <span className={`font-mono font-bold text-sm ${fin.balance > 0 ? 'text-rose-700' : 'text-emerald-700'}`}>
+                              {formatINR(fin.balance, false)}
+                            </span>
+                          </div>
+                        </div>
+                        <div className="flex items-center justify-between text-xs">
+                          <span className="text-stone-500">Remaining Days</span>
+                          {(() => {
+                            if (disSummary.allDismantled) {
+                              return (
+                                <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold border bg-stone-100 text-stone-700 border-stone-300">
+                                  <span className="w-1.5 h-1.5 rounded-full bg-stone-500" />
+                                  <span>Dismantled</span>
+                                </span>
+                              );
+                            }
+                            const effectiveRem =
+                              p.scaffoldingItems && p.scaffoldingItems.length > 0
+                                ? removalDate
+                                : p.bufferEndDate || removalDate;
+                            const remInfo = getRemainingDaysInfo(effectiveRem, p.status);
+                            return (
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] font-bold border ${remInfo.badgeClass}`}>
+                                <span className={`w-1.5 h-1.5 rounded-full ${remInfo.dotClass}`} />
+                                <span>{remInfo.label}</span>
+                              </span>
+                            );
+                          })()}
+                        </div>
+                      </div>
+                    </>
                   )}
 
-                  <div className="pt-1 flex items-center gap-2 flex-wrap">
+                  {/* Actions */}
+                  <div className="pt-1 flex items-center gap-2">
                     <Link
                       href={`/projects/${p.id}`}
-                      className="flex-1 flex items-center justify-center gap-1 py-2 px-3 bg-[#f7f2eb] hover:bg-[#ebdcc9] text-[#24160c] font-semibold rounded-md transition text-xs border border-[#d6c7b2]"
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 py-2.5 px-3 bg-[#24160c] hover:bg-[#382315] text-white font-semibold rounded-lg transition text-xs min-h-[40px]"
                     >
-                      <Eye className="w-3.5 h-3.5 text-[#8f6541]" />
-                      <span>View</span>
+                      <Eye className="w-3.5 h-3.5 text-[#c79e7c]" />
+                      <span>View Details</span>
                     </Link>
 
                     {!isCancelledView && can('PROJECT_CREATE_INSPECTION') && (
                       <button
                         type="button"
                         onClick={() => handleOpenEditModal(p)}
-                        className="px-3 py-2 text-[#24160c] bg-white hover:bg-[#faf6ee] border border-[#d6c7b2] rounded-md text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+                        className="px-3.5 py-2.5 text-[#24160c] bg-white hover:bg-[#faf6ee] border border-[#d6c7b2] rounded-lg text-xs font-semibold inline-flex items-center justify-center gap-1.5 transition cursor-pointer min-h-[40px]"
                       >
                         <Edit3 className="w-3.5 h-3.5 text-[#8f6541]" />
                         <span>Edit</span>
@@ -1308,10 +1517,10 @@ function ProjectsListContent() {
                       <button
                         type="button"
                         onClick={() => openDeleteModal(p)}
-                        className="px-3 py-2 text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-300 rounded-md text-xs font-semibold flex items-center gap-1 transition cursor-pointer"
+                        aria-label="Delete project"
+                        className="px-3 py-2.5 text-rose-700 bg-rose-50 hover:bg-rose-100 border border-rose-300 rounded-lg text-xs font-semibold inline-flex items-center justify-center transition cursor-pointer min-h-[40px] min-w-[40px]"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
-                        <span>Delete</span>
                       </button>
                     )}
                   </div>
@@ -1463,7 +1672,11 @@ function ProjectsListContent() {
                         p.status === 'CLOSED' ||
                         p.status === 'RETURNED_RECONCILIATION' ||
                         Boolean(p.actualDismantlingDate);
-                  const rowHighlightClass = disSummary.hasDismantledWithBalance
+                  const effColor = getEffectiveProjectColor(p, fin.balance, isDismantleCompleted);
+                  const colorMeta = PROJECT_COLOR_META[effColor];
+                  const rowHighlightClass = p.projectColor
+                    ? colorMeta.rowClass
+                    : disSummary.hasDismantledWithBalance
                     ? 'bg-rose-50/85 hover:bg-rose-100/80'
                     : isDismantleCompleted
                     ? fin.balance > 0
@@ -1571,6 +1784,19 @@ function ProjectsListContent() {
                             <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
                             <span>{badge.label}</span>
                           </span>
+                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${colorMeta.badgeClass}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorMeta.dotClass}`} />
+                            <span>{colorMeta.shortLabel}</span>
+                          </span>
+                          {p.manualVerificationRequired && (
+                            <span
+                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap"
+                              title={p.manualVerificationReason || 'Manual status verification required'}
+                            >
+                              <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                              <span>Verify Status</span>
+                            </span>
+                          )}
                           {disSummary.dismantledCount > 0 && !disSummary.allDismantled && (
                             <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap">
                               {disSummary.dismantledCount} / {disSummary.totalUnits} Dismantled

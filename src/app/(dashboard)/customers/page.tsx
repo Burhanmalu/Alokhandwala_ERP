@@ -34,7 +34,7 @@ import {
   Pencil,
   Trash2
 } from 'lucide-react';
-import { Customer } from '@/lib/schema';
+import { Customer, Project } from '@/lib/schema';
 import { formatINR, formatDate } from '@/lib/formatters';
 import { isValidGSTIN } from '@/lib/validations';
 import { useRouter } from 'next/navigation';
@@ -80,7 +80,34 @@ export default function CustomersPage() {
   const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
   const [sortBy, setSortBy] = useState<SortField>('NAME_ASC');
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [customerProjects, setCustomerProjects] = useState<Project[]>([]);
+  const [loadingCustomerProjects, setLoadingCustomerProjects] = useState(false);
   const [currentPage, setCurrentPage] = useState(1);
+
+  useEffect(() => {
+    if (!selectedCustomer) {
+      setCustomerProjects([]);
+      return;
+    }
+    let cancelled = false;
+    setLoadingCustomerProjects(true);
+    fetch('/api/projects')
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancelled) return;
+        const list: Project[] = Array.isArray(data?.projects) ? data.projects : Array.isArray(data) ? data : [];
+        setCustomerProjects(list.filter((p) => p.customerId === selectedCustomer.id));
+      })
+      .catch(() => {
+        if (!cancelled) setCustomerProjects([]);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingCustomerProjects(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedCustomer]);
 
   // Quick Register Form State
   const [companyName, setCompanyName] = useState('');
@@ -1195,6 +1222,84 @@ export default function CustomersPage() {
                     </div>
                   </div>
                 </div>
+              </div>
+
+              {/* Site-Wise & Project History */}
+              <div className="p-3 bg-white border border-[#ebdcc9] rounded-md space-y-2.5">
+                <div className="flex items-center justify-between border-b border-[#f2eadf] pb-1.5">
+                  <div className="text-[11px] font-bold text-[#59371d] uppercase tracking-wider flex items-center gap-1.5">
+                    <MapPin className="w-3.5 h-3.5 text-[#8c5e39]" />
+                    <span>Site-Wise Project History ({customerProjects.length})</span>
+                  </div>
+                </div>
+                {loadingCustomerProjects ? (
+                  <div className="py-3 text-center text-[11px] text-[#9c826e]">Loading site & project history...</div>
+                ) : customerProjects.length === 0 ? (
+                  <div className="py-3 text-center text-[11px] text-[#9c826e]">No projects recorded for this customer yet.</div>
+                ) : (
+                  <div className="space-y-2 max-h-60 overflow-y-auto main-scrollbar pr-1">
+                    {Object.entries(
+                      customerProjects.reduce<Record<string, Project[]>>((acc, p) => {
+                        const key = p.siteName || 'General Site';
+                        if (!acc[key]) acc[key] = [];
+                        acc[key].push(p);
+                        return acc;
+                      }, {})
+                    ).map(([siteName, siteProjs]) => (
+                      <div key={siteName} className="p-2 bg-[#fbf9f5] border border-[#ebdcc9] rounded-md space-y-1.5">
+                        <div className="flex items-center justify-between text-[11px] font-bold text-[#24160c]">
+                          <span className="truncate">{siteName}</span>
+                          <span className="text-[10px] font-semibold text-[#8c5e39] shrink-0">
+                            {siteProjs.length} {siteProjs.length === 1 ? 'Project' : 'Projects'}
+                          </span>
+                        </div>
+                        <div className="divide-y divide-[#efe5d7]">
+                          {siteProjs.map((proj) => {
+                            const col = proj.projectColor || 'WHITE';
+                            const colBadge =
+                              col === 'GREEN'
+                                ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                                : col === 'BLUE'
+                                ? 'bg-sky-100 text-sky-900 border-sky-300'
+                                : col === 'RED'
+                                ? 'bg-rose-100 text-rose-900 border-rose-300'
+                                : 'bg-white text-stone-700 border-stone-300';
+                            const agreed = proj.totalAmount ?? proj.agreedProjectPrice ?? 0;
+                            const recv = proj.paymentReceived ?? 0;
+                            const bal = proj.balanceAmount ?? Math.max(0, agreed - recv);
+                            return (
+                              <div key={proj.id} className="py-1.5 flex items-center justify-between gap-2 text-[11px]">
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <Link href={`/projects/${proj.id}`} className="font-mono font-bold text-[#24160c] hover:underline">
+                                      {proj.projectCode}
+                                    </Link>
+                                    <span className={`px-1.5 py-0.2 rounded-full text-[9px] font-bold border ${colBadge}`}>
+                                      {col}
+                                    </span>
+                                    {proj.rentalDurationLabel && (
+                                      <span className="text-[10px] text-[#7c6550]">({proj.rentalDurationLabel})</span>
+                                    )}
+                                  </div>
+                                  <div className="text-[10px] text-[#8c735b] font-mono">
+                                    {proj.installationDate ? formatDate(proj.installationDate) : 'N/A'} → {proj.removalDate ? formatDate(proj.removalDate) : 'N/A'}
+                                    {proj.supervisorName ? ` • ${proj.supervisorName}` : ''}
+                                  </div>
+                                </div>
+                                <div className="text-right font-mono shrink-0">
+                                  <div className="font-bold text-[#24160c]">{formatINR(agreed)}</div>
+                                  <div className={`text-[10px] ${bal > 0 ? 'text-rose-700 font-semibold' : 'text-emerald-700'}`}>
+                                    {bal > 0 ? `Bal: ${formatINR(bal)}` : `Paid: ${formatINR(recv)}`}
+                                  </div>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
 
               {/* Action Shortcuts */}

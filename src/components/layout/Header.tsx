@@ -28,23 +28,23 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
   };
 
   return (
-    <header className="relative h-14 sm:h-16 bg-white border-b border-[#e5dac8] px-3 sm:px-5 lg:px-7 flex items-center justify-between sticky top-0 z-30 shadow-2xs gap-2 sm:gap-3 shrink-0">
-      <div className="flex items-center gap-2 sm:gap-3 flex-1 min-w-0 max-w-2xl">
+    <header className="relative h-14 sm:h-16 bg-white border-b border-[#e5dac8] px-2 sm:px-5 lg:px-7 flex items-center justify-between sticky top-0 z-30 shadow-2xs gap-1.5 sm:gap-3 shrink-0">
+      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0 sm:flex-1 sm:min-w-0 sm:max-w-2xl">
         {onMenuClick && (
           <button
             type="button"
             onClick={onMenuClick}
-            className="lg:hidden p-2 rounded-md hover:bg-[#f8f4ec] text-[#4d301c] transition cursor-pointer shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="lg:hidden p-2 rounded-md hover:bg-[#f8f4ec] text-[#4d301c] transition cursor-pointer shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
             aria-label="Open Navigation Menu"
           >
             <Menu className="w-5 h-5" />
           </button>
         )}
 
-        <Link href="/" className="lg:hidden flex items-center shrink-0 hover:opacity-90 transition">
+        <Link href="/" className="hidden sm:flex lg:hidden items-center shrink-0 hover:opacity-90 transition">
           <div className="bg-[#120b06] px-2 py-1 rounded-md flex items-center justify-center">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/logo.png" alt="ALOKHANDWALA" className="h-5 sm:h-6 w-auto max-w-[96px] sm:max-w-[115px] object-contain" />
+            <img src="/logo.png" alt="ALOKHANDWALA" className="h-6 w-auto max-w-[115px] object-contain" />
           </div>
         </Link>
 
@@ -71,12 +71,20 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
         </form>
       </div>
 
-      <div className="flex items-center gap-1.5 sm:gap-3 shrink-0">
+      {/* Centered Mobile Logo (< 640px) */}
+      <Link href="/" className="sm:hidden flex-1 flex items-center justify-center min-w-0 hover:opacity-90 transition">
+        <div className="bg-[#120b06] px-2 py-1 rounded-md flex items-center justify-center max-w-full">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src="/logo.png" alt="ALOKHANDWALA" className="h-5 w-auto max-w-[88px] object-contain" />
+        </div>
+      </Link>
+
+      <div className="flex items-center gap-0.5 sm:gap-2.5 shrink-0">
         {/* Mobile Search Toggle */}
         <button
           type="button"
           onClick={() => setMobileSearchOpen((v) => !v)}
-          className="sm:hidden p-2 rounded-lg text-[#4d301c] hover:bg-[#faf6ee] border border-transparent hover:border-[#e5dac8] transition shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer"
+          className="sm:hidden p-2 rounded-lg text-[#4d301c] hover:bg-[#faf6ee] border border-transparent hover:border-[#e5dac8] transition shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center cursor-pointer"
           aria-label="Toggle Search"
         >
           {mobileSearchOpen ? <X className="w-4 h-4" /> : <Search className="w-4 h-4" />}
@@ -86,12 +94,12 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
           <Link
             href="/notifications"
             title="Notification Center"
-            className="relative p-2 rounded-lg text-[#4d301c] hover:bg-[#faf6ee] border border-transparent hover:border-[#e5dac8] transition shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="relative p-2 rounded-lg text-[#4d301c] hover:bg-[#faf6ee] border border-transparent hover:border-[#e5dac8] transition shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
             aria-label="Notifications"
           >
             <Bell className="w-4 h-4" />
             {unreadCount > 0 && (
-              <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#24160c] text-[#f3c669] text-[9px] font-mono font-bold flex items-center justify-center border border-white">
+              <span className="absolute top-1 right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#24160c] text-[#f3c669] text-[9px] font-mono font-bold flex items-center justify-center border border-white">
                 {unreadCount > 99 ? '99+' : unreadCount}
               </span>
             )}
@@ -99,8 +107,11 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
         )}
 
         {/* User Pill */}
-        <div className="flex items-center gap-1.5 sm:gap-2.5">
-          <div className="w-7 h-7 sm:w-8 sm:h-8 rounded-lg bg-[#24150c] text-[#fdf8f4] flex items-center justify-center font-bold text-xs sm:text-sm shrink-0 border border-[#4d301c]">
+        <div className="flex items-center gap-0.5 sm:gap-2.5">
+          <div
+            title={`${currentUser.fullName} (${currentUser.role.replace('_', ' ')})`}
+            className="w-8 h-8 rounded-lg bg-[#24150c] text-[#fdf8f4] flex items-center justify-center font-bold text-xs sm:text-sm shrink-0 border border-[#4d301c]"
+          >
             {currentUser.fullName ? currentUser.fullName[0] : 'U'}
           </div>
           <div className="hidden md:block text-left min-w-0 max-w-[120px] lg:max-w-[160px]">
@@ -116,7 +127,7 @@ export function Header({ onMenuClick }: { onMenuClick?: () => void }) {
             type="button"
             onClick={logout}
             title="Sign Out"
-            className="p-2 rounded-md text-slate-400 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer shrink-0 min-w-[36px] min-h-[36px] flex items-center justify-center"
+            className="p-2 rounded-md text-slate-500 hover:text-rose-700 hover:bg-rose-50 transition cursor-pointer shrink-0 min-w-[40px] min-h-[40px] flex items-center justify-center"
             aria-label="Sign Out"
           >
             <LogOut className="w-4 h-4" />

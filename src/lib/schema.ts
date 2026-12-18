@@ -420,9 +420,17 @@ export interface Project {
   rentalHistory?: RentalHistoryEntry[];
   bufferHistory?: ScaffoldingBufferRecord[];
   rentalExtensionHistory?: ScaffoldingRentalExtensionRecord[];
+  projectColor?: ProjectColor;
+  excelRefId?: string;
+  manualVerificationRequired?: boolean;
+  manualVerificationReason?: string;
+  contactNumber?: string;
+  rentalDurationLabel?: string;
   createdAt: string;
   updatedAt: string;
 }
+
+export type ProjectColor = 'GREEN' | 'BLUE' | 'RED' | 'WHITE';
 
 export interface RentalHistoryEntry {
   id: string;
