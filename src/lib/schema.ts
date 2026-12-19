@@ -374,6 +374,7 @@ export interface Project {
   rentalDurationDisplay?: string;
   totalAmount?: number;
   paymentReceived?: number;
+  openingPaymentReceived?: number;
   balanceAmount?: number;
   scaffoldingCount?: number;
   scaffoldingItems?: ScaffoldingFinancialItem[];
@@ -456,6 +457,7 @@ export interface RentalHistoryEntry {
   chargePerScaffolding?: number;
   totalAgreedPrice?: number;
   paymentReceived?: number;
+  openingPaymentReceived?: number;
   balanceAmount?: number;
   reason?: string;
   changedAt: string;
@@ -557,9 +559,10 @@ export interface ScaffoldingPaymentTransaction {
   commonPaymentTotal?: number;
   paymentDate: string;
   amount: number;
-  paymentMode: ScaffoldingPaymentMode;
+  paymentMode: ScaffoldingPaymentMode | 'LEGACY';
   transactionReference?: string;
   remarks?: string;
+  isLegacy?: boolean;
   clientRequestId?: string;
   isReversed?: boolean;
   reversedAt?: string;
@@ -740,6 +743,7 @@ export interface BufferRequest {
   paymentStatus?: 'PAID' | 'UNPAID';
   totalAgreedPrice?: number;
   paymentReceived?: number;
+  openingPaymentReceived?: number;
   balanceAmount?: number;
   reason: string;
   additionalCharges: number;
@@ -778,6 +782,7 @@ export interface RentalExtension {
   endDate?: string;
   chargePerScaffolding?: number;
   paymentReceived?: number;
+  openingPaymentReceived?: number;
   balanceAmount?: number;
   approvalStatus: 'PENDING' | 'APPROVED' | 'REJECTED';
   approvedBy?: string;

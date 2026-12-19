@@ -191,6 +191,8 @@ export default function ProjectWorkspacePage({
   const [paymentModeInput, setPaymentModeInput] = useState<'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER'>('CASH');
   const [paymentReferenceInput, setPaymentReferenceInput] = useState<string>('');
   const [paymentRemarksInput, setPaymentRemarksInput] = useState<string>('');
+  const [paymentReceivedByInput, setPaymentReceivedByInput] = useState<string>('');
+  const [selectedPaymentDetail, setSelectedPaymentDetail] = useState<any | null>(null);
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
@@ -505,7 +507,7 @@ export default function ProjectWorkspacePage({
           extensionReason: extendReason.trim() || undefined,
           monthlyRentalRate: project.monthlyRentalRate || 0,
           actorId: currentUser?.id || 'usr-admin-01',
-          actorName: currentUser?.fullName || 'Admin',
+          actorName: paymentReceivedByInput.trim() || currentUser?.fullName || 'Admin',
         }),
       });
       const json = await res.json();
@@ -536,12 +538,15 @@ export default function ProjectWorkspacePage({
       items.find((s: any) => s.id === defaultScaffoldingId) ||
       items.find((s: any) => Math.max(0, (Number(s.amount) || 0) - (Number(s.receivedAmount) || 0)) > 0) ||
       items[0];
-    setPaymentScaffoldingId(defaultScaffoldingId || firstWithDue?.id || 'ALL_SCAFFOLDING');
+    setPaymentScaffoldingId(
+      defaultScaffoldingId || firstWithDue?.id || (items.length > 0 ? 'ALL_SCAFFOLDING' : 'PROJECT_GENERAL')
+    );
     setPaymentDateInput(toDateOnlyString(new Date()));
     setPaymentAmountInput('');
     setPaymentModeInput('CASH');
     setPaymentReferenceInput('');
     setPaymentRemarksInput('');
+    setPaymentReceivedByInput(currentUser?.fullName || 'Admin');
     setPaymentError(null);
     paymentClientReqIdRef.current = `pay-req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     setPaymentModalOpen(true);
@@ -582,7 +587,7 @@ export default function ProjectWorkspacePage({
             paymentClientReqIdRef.current ||
             `pay-req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           actorId: currentUser?.id || 'usr-admin-01',
-          actorName: currentUser?.fullName || 'Admin',
+          actorName: paymentReceivedByInput.trim() || currentUser?.fullName || 'Admin',
         }),
       });
       const json = await res.json();
@@ -616,7 +621,7 @@ export default function ProjectWorkspacePage({
           paymentId,
           reversalReason: reason.trim(),
           actorId: currentUser?.id || 'usr-admin-01',
-          actorName: currentUser?.fullName || 'Admin',
+          actorName: paymentReceivedByInput.trim() || currentUser?.fullName || 'Admin',
         }),
       });
       const json = await res.json();
@@ -665,7 +670,7 @@ export default function ProjectWorkspacePage({
           reason: combinedReason || undefined,
           targetStatus: reopenTargetStatus || undefined,
           actorId: currentUser?.id || 'usr-admin-01',
-          actorName: currentUser?.fullName || 'Admin',
+          actorName: paymentReceivedByInput.trim() || currentUser?.fullName || 'Admin',
         }),
       });
       const json = await res.json();
@@ -785,7 +790,7 @@ export default function ProjectWorkspacePage({
         body: JSON.stringify({
           deletePhotoId: photoToDelete.id || photoToDelete.fileUrl,
           actorId: currentUser?.id || 'usr-admin-01',
-          actorName: currentUser?.fullName || 'Admin',
+          actorName: paymentReceivedByInput.trim() || currentUser?.fullName || 'Admin',
         }),
       });
       const json = await res.json();
@@ -1736,7 +1741,211 @@ export default function ProjectWorkspacePage({
                   </div>
                 )}
 
-                {/* PROJECT AUDIT (Replaces Payment History & Collection; no Add Payment button) */}
+                {/* FINANCIAL TRANSACTIONS & PAYMENT HISTORY */}
+                <div className="bg-white p-5 rounded-lg border border-[#e8decb] shadow-2xs space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e8db] pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-xs font-bold text-[#24160c] uppercase tracking-wider">
+                          Financial Transactions &amp; Payment History
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#fbf7f0] text-[#714f36] border border-[#e5dac8]">
+                          {payments.length} {payments.length === 1 ? 'transaction' : 'transactions'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Every payment received is recorded separately and synced with Project Audit.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleOpenPaymentModal()}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md text-xs font-bold shadow-xs transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Payment</span>
+                    </button>
+                  </div>
+
+                  {/* Financial Summary Cards */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                    <div className="p-3 bg-[#fbf9f5] border border-[#e8decb] rounded-md">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Total Agreed Price</div>
+                      <div className="font-mono font-bold text-base text-[#24160c] mt-0.5">
+                        {formatINR(fin.totalAgreedAmount, fin.totalAgreedAmount % 1 !== 0)}
+                      </div>
+                    </div>
+                    <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-md">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Total Payment Received</div>
+                      <div className="font-mono font-bold text-base text-emerald-800 mt-0.5">
+                        {formatINR(fin.totalReceived, fin.totalReceived % 1 !== 0)}
+                      </div>
+                    </div>
+                    <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-md">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-900">Balance Amount</div>
+                      <div className={`font-mono font-bold text-base mt-0.5 ${fin.totalBalance > 0 ? 'text-amber-900' : 'text-emerald-800'}`}>
+                        {formatINR(fin.totalBalance, fin.totalBalance % 1 !== 0)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {Number(project.openingPaymentReceived || 0) > 0 && (
+                    <div className="px-3 py-2 bg-[#fbf7f0] border border-[#e5dac8] rounded-md text-[11px] text-[#59371d] flex items-center justify-between">
+                      <span>Opening / Prior Received Balance (before transaction log)</span>
+                      <span className="font-mono font-bold">
+                        {formatINR(Number(project.openingPaymentReceived), Number(project.openingPaymentReceived) % 1 !== 0)}
+                      </span>
+                    </div>
+                  )}
+
+                  {payments.length === 0 ? (
+                    <div className="py-6 text-center text-xs text-stone-500 bg-[#fbf9f5] rounded-md border border-dashed border-[#d6c7b2]">
+                      No individual payment transactions recorded yet. Click <strong>+ Add Payment</strong> to record a payment.
+                    </div>
+                  ) : (
+                    <>
+                      {/* Mobile Cards */}
+                      <div className="sm:hidden space-y-2.5">
+                        {[...payments]
+                          .sort((a: any, b: any) =>
+                            String(b.paymentDate || b.createdAt || '').localeCompare(String(a.paymentDate || a.createdAt || '')) ||
+                            String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+                          )
+                          .map((tx: any) => (
+                            <div
+                              key={tx.id}
+                              className={`p-3 rounded-lg border text-xs space-y-1.5 ${
+                                tx.isReversed
+                                  ? 'bg-rose-50/60 border-rose-200 opacity-75'
+                                  : 'bg-[#fbf9f5] border-[#e5dac8]'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2">
+                                <span className="font-mono font-semibold text-[#24160c]">
+                                  {tx.paymentDate ? formatDate(tx.paymentDate) : 'Legacy Record'}
+                                </span>
+                                <span className={`font-mono font-bold text-sm ${tx.isReversed ? 'line-through text-rose-700' : 'text-emerald-700'}`}>
+                                  {formatINR(Number(tx.amount) || 0, (Number(tx.amount) || 0) % 1 !== 0)}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-600">
+                                <span className="px-2 py-0.5 rounded bg-white border border-[#d6c7b2] font-semibold text-[#4d301c]">
+                                  {tx.isLegacy || tx.paymentMode === 'LEGACY' ? 'Legacy / Historical Payment' : String(tx.paymentMode || 'CASH').replace(/_/g, ' ')}
+                                </span>
+                                {tx.transactionReference && (
+                                  <span className="font-mono text-stone-500">Ref: {tx.transactionReference}</span>
+                                )}
+                                {tx.isReversed && (
+                                  <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">
+                                    REVERSED
+                                  </span>
+                                )}
+                              </div>
+                              {tx.remarks && <div className="text-[11px] text-stone-600">{tx.remarks}</div>}
+                              <div className="flex items-center justify-between pt-1 border-t border-[#ece2d2] text-[11px]">
+                                <span className="text-stone-500">By: {tx.recordedByName || 'Admin'}</span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedPaymentDetail(tx)}
+                                    className="font-semibold text-[#8f6541] hover:underline cursor-pointer"
+                                  >
+                                    Details
+                                  </button>
+                                  {!tx.isReversed && can('PROJECT_CLOSE') && (
+                                    <button
+                                      type="button"
+                                      disabled={reversingPaymentId === tx.id}
+                                      onClick={() => handleReversePayment(tx.id)}
+                                      className="font-semibold text-rose-700 hover:underline cursor-pointer disabled:opacity-50"
+                                    >
+                                      Reverse
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                      </div>
+
+                      {/* Desktop Table */}
+                      <div className="hidden sm:block overflow-x-auto">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead className="bg-[#fbf9f5] text-[10px] font-bold uppercase tracking-wider text-stone-500 border-b border-[#e8decb]">
+                            <tr>
+                              <th className="px-3 py-2.5">Payment Date</th>
+                              <th className="px-3 py-2.5 text-right">Amount Received</th>
+                              <th className="px-3 py-2.5">Payment Mode</th>
+                              <th className="px-3 py-2.5">Transaction Reference</th>
+                              <th className="px-3 py-2.5">Payment Note</th>
+                              <th className="px-3 py-2.5">Received By</th>
+                              <th className="px-3 py-2.5 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#f0e8db]">
+                            {[...payments]
+                              .sort((a: any, b: any) =>
+                                String(b.paymentDate || b.createdAt || '').localeCompare(String(a.paymentDate || a.createdAt || '')) ||
+                                String(b.createdAt || '').localeCompare(String(a.createdAt || ''))
+                              )
+                              .map((tx: any) => (
+                                <tr key={tx.id} className={tx.isReversed ? 'bg-rose-50/40 opacity-75' : tx.isLegacy ? 'bg-amber-50/35 hover:bg-amber-50/60' : 'hover:bg-[#fcfbf9]'}>
+                                  <td className="px-3 py-2.5 font-mono whitespace-nowrap text-[#24160c]">
+                                    {tx.paymentDate ? formatDate(tx.paymentDate) : (
+                                      <span className="text-stone-500 italic">Legacy Record</span>
+                                    )}
+                                  </td>
+                                  <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${tx.isReversed ? 'line-through text-rose-700' : 'text-emerald-700'}`}>
+                                    {formatINR(Number(tx.amount) || 0, (Number(tx.amount) || 0) % 1 !== 0)}
+                                  </td>
+                                  <td className="px-3 py-2.5 whitespace-nowrap">
+                                    <span className={`px-2 py-0.5 rounded border text-[11px] font-semibold ${tx.isLegacy || tx.paymentMode === 'LEGACY' ? 'bg-amber-50 border-amber-300 text-amber-900' : 'bg-[#fbf7f0] border-[#e5dac8] text-[#4d301c]'}`}>
+                                      {tx.isLegacy || tx.paymentMode === 'LEGACY' ? 'Legacy / Historical Payment' : String(tx.paymentMode || 'CASH').replace(/_/g, ' ')}
+                                    </span>
+                                    {tx.isReversed && (
+                                      <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
+                                        REVERSED
+                                      </span>
+                                    )}
+                                  </td>
+                                  <td className="px-3 py-2.5 font-mono text-stone-600 whitespace-nowrap">
+                                    {tx.transactionReference || '—'}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-stone-600 max-w-[220px] truncate" title={tx.remarks || ''}>
+                                    {tx.remarks || '—'}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-stone-700 whitespace-nowrap">
+                                    {tx.recordedByName || 'Admin'}
+                                  </td>
+                                  <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-2">
+                                    <button
+                                      type="button"
+                                      onClick={() => setSelectedPaymentDetail(tx)}
+                                      className="text-[#8f6541] hover:underline font-semibold cursor-pointer"
+                                    >
+                                      Details
+                                    </button>
+                                    {!tx.isReversed && can('PROJECT_CLOSE') && (
+                                      <button
+                                        type="button"
+                                        disabled={reversingPaymentId === tx.id}
+                                        onClick={() => handleReversePayment(tx.id)}
+                                        className="text-rose-700 hover:underline font-semibold cursor-pointer disabled:opacity-50"
+                                      >
+                                        Reverse
+                                      </button>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* PROJECT AUDIT */}
                 <ProjectAuditTimeline
                   projectId={project.id}
                   refreshKey={`${project.updatedAt || ''}-${payments.length}-${(project.bufferHistory || []).length}-${(project.rentalExtensionHistory || []).length}`}
@@ -2728,38 +2937,50 @@ export default function ProjectWorkspacePage({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-[#4d301c] mb-1">
-                    Payment Against Scaffolding <span className="text-rose-600">*</span>
+                    Payment Against <span className="text-rose-600">*</span>
                   </label>
-                  <select
-                    value={paymentScaffoldingId}
-                    onChange={(e) => {
-                      setPaymentScaffoldingId(e.target.value);
-                      setPaymentError(null);
-                    }}
-                    disabled={submittingPayment}
-                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
-                  >
-                    <option value="ALL_SCAFFOLDING">
-                      Common Payment – All Scaffolding (Bal:{' '}
-                      {formatINR(
-                        (project.scaffoldingItems || []).reduce(
-                          (s: number, it: any) =>
-                            s + Math.max(0, Math.round(((Number(it.amount) || 0) - (Number(it.receivedAmount) || 0)) * 100) / 100),
-                          0
-                        ),
-                        false
-                      )}
-                      )
-                    </option>
-                    {(project.scaffoldingItems || []).map((item: any) => {
-                      const rem = Math.max(0, Math.round(((Number(item.amount) || 0) - (Number(item.receivedAmount) || 0)) * 100) / 100);
-                      return (
-                        <option key={item.id} value={item.id}>
-                          {item.label} (Bal: {formatINR(rem, rem % 1 !== 0)})
-                        </option>
-                      );
-                    })}
-                  </select>
+                  {(project.scaffoldingItems || []).length > 0 ? (
+                    <select
+                      value={paymentScaffoldingId}
+                      onChange={(e) => {
+                        setPaymentScaffoldingId(e.target.value);
+                        setPaymentError(null);
+                      }}
+                      disabled={submittingPayment}
+                      className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                    >
+                      <option value="ALL_SCAFFOLDING">
+                        Common Payment – All Scaffolding (Bal:{' '}
+                        {formatINR(
+                          (project.scaffoldingItems || []).reduce(
+                            (s: number, it: any) =>
+                              s + Math.max(0, Math.round(((Number(it.amount) || 0) - (Number(it.receivedAmount) || 0)) * 100) / 100),
+                            0
+                          ),
+                          false
+                        )}
+                        )
+                      </option>
+                      {(project.scaffoldingItems || []).map((item: any) => {
+                        const rem = Math.max(0, Math.round(((Number(item.amount) || 0) - (Number(item.receivedAmount) || 0)) * 100) / 100);
+                        return (
+                          <option key={item.id} value={item.id}>
+                            {item.label} (Bal: {formatINR(rem, rem % 1 !== 0)})
+                          </option>
+                        );
+                      })}
+                    </select>
+                  ) : (
+                    <input
+                      type="text"
+                      readOnly
+                      value={`Project Payment (Bal: ${formatINR(
+                        computeProjectFinancialSummary(project).totalBalance,
+                        computeProjectFinancialSummary(project).totalBalance % 1 !== 0
+                      )})`}
+                      className="w-full px-3 py-2 bg-[#f3ece2] border border-[#d6c7b2] rounded-md font-semibold text-[#4d301c]"
+                    />
+                  )}
                 </div>
 
                 <div>
@@ -2828,18 +3049,34 @@ export default function ProjectWorkspacePage({
                 />
               </div>
 
-              <div>
-                <label className="block font-semibold text-[#4d301c] mb-1">
-                  Payment Remarks (Optional)
-                </label>
-                <input
-                  type="text"
-                  disabled={submittingPayment}
-                  value={paymentRemarksInput}
-                  onChange={(e) => setPaymentRemarksInput(e.target.value)}
-                  placeholder="e.g. First partial payment"
-                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Payment Remarks (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    disabled={submittingPayment}
+                    value={paymentRemarksInput}
+                    onChange={(e) => setPaymentRemarksInput(e.target.value)}
+                    placeholder="e.g. First partial payment"
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Received By <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    disabled={submittingPayment}
+                    value={paymentReceivedByInput}
+                    onChange={(e) => setPaymentReceivedByInput(e.target.value)}
+                    placeholder="Receiver name"
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  />
+                </div>
               </div>
 
               {/* Common Payment Allocation Preview */}
@@ -2918,6 +3155,91 @@ export default function ProjectWorkspacePage({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* PAYMENT TRANSACTION DETAILS MODAL */}
+      {selectedPaymentDetail && (
+        <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0" onClick={() => setSelectedPaymentDetail(null)} />
+          <div className="relative z-10 w-full max-w-md bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs">
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">Payment Transaction Details</h3>
+                <p className="text-[11px] font-mono text-[#c79e7c]">{selectedPaymentDetail.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedPaymentDetail(null)}
+                className="p-1 text-stone-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-2.5">
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Payment Date</span>
+                <span className="font-mono font-semibold text-[#24160c]">
+                  {selectedPaymentDetail.paymentDate ? formatDate(selectedPaymentDetail.paymentDate) : 'Legacy Record (Date unavailable)'}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Amount Received</span>
+                <span className="font-mono font-bold text-emerald-700">
+                  {formatINR(Number(selectedPaymentDetail.amount) || 0, (Number(selectedPaymentDetail.amount) || 0) % 1 !== 0)}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Payment Mode</span>
+                <span className="font-semibold text-[#24160c]">
+                  {selectedPaymentDetail.isLegacy || selectedPaymentDetail.paymentMode === 'LEGACY'
+                    ? 'Legacy / Historical Payment'
+                    : String(selectedPaymentDetail.paymentMode || 'CASH').replace(/_/g, ' ')}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Transaction Reference</span>
+                <span className="font-mono text-[#24160c]">
+                  {selectedPaymentDetail.transactionReference || '—'}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Received By</span>
+                <span className="font-semibold text-[#24160c]">
+                  {selectedPaymentDetail.recordedByName || 'Admin'}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Recorded Timestamp</span>
+                <span className="font-mono text-[11px] text-stone-600">
+                  {selectedPaymentDetail.createdAt ? new Date(selectedPaymentDetail.createdAt).toLocaleString('en-IN') : '—'}
+                </span>
+              </div>
+              {selectedPaymentDetail.remarks && (
+                <div className="py-1">
+                  <span className="text-stone-500 block mb-1">Payment Note</span>
+                  <p className="p-2 bg-[#fbf9f5] border border-[#e8decb] rounded text-[#24160c]">
+                    {selectedPaymentDetail.remarks}
+                  </p>
+                </div>
+              )}
+              {selectedPaymentDetail.isReversed && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded text-rose-800 space-y-0.5">
+                  <div className="font-bold">Reversed by {selectedPaymentDetail.reversedBy || 'Admin'}</div>
+                  <div>Reason: {selectedPaymentDetail.reversalReason || '—'}</div>
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedPaymentDetail(null)}
+                className="px-4 py-1.5 bg-[#24160c] text-[#c79e7c] rounded-md font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
         </div>
       )}
 

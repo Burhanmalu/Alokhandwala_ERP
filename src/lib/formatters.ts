@@ -109,7 +109,12 @@ export function computeProjectFinancialSummary(project: {
       extensionChargesTotal +
       otherAdditionalCharges
     );
-    const totalReceived = round2(totalScaffoldingReceived + bufferPaidTotal + extensionPaidTotal);
+    const generalPaidTotal = round2(
+      activePayments
+        .filter((p: any) => p.scaffoldingId === 'PROJECT_GENERAL' && (!p.chargeCategory || p.chargeCategory === 'SCAFFOLDING'))
+        .reduce((sum, p) => sum + Math.max(0, Number(p.amount) || 0), 0)
+    );
+    const totalReceived = round2(totalScaffoldingReceived + generalPaidTotal + bufferPaidTotal + extensionPaidTotal);
     const totalBalance = Math.max(0, round2(totalAgreedAmount - totalReceived));
 
     return {
@@ -136,10 +141,13 @@ export function computeProjectFinancialSummary(project: {
     0,
     round2(Number(project.totalAmount ?? project.agreedProjectPrice ?? project.quotationAmount ?? 0))
   );
-  const totalReceived = Math.max(
-    0,
-    round2(Number(project.paymentReceived ?? project.advancePaidAmount ?? 0))
-  );
+  const totalReceived =
+    payments.length > 0
+      ? round2(
+          Math.max(0, round2(Number((project as any).openingPaymentReceived ?? 0))) +
+            activePayments.reduce((sum, p) => sum + Math.max(0, Number(p.amount) || 0), 0)
+        )
+      : Math.max(0, round2(Number(project.paymentReceived ?? project.advancePaidAmount ?? 0)));
   const totalBalance = Math.max(0, round2(totalAgreedAmount - totalReceived));
 
   return {

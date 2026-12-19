@@ -357,19 +357,8 @@ class ERPDataStore {
         ? Array.from(new Set(requiredSlices))
         : [...STATE_KEYS];
 
-    const SYNC_TTL_MS = 3_000;
-    const now = Date.now();
-    if (
-      !force &&
-      targetSlices.every(
-        (s) =>
-          this.loadedSlices.has(s) &&
-          now - (this.sliceLastSyncedAt[s] || 0) < SYNC_TTL_MS
-      )
-    ) {
-      return;
-    }
-
+    // Always verify per-slice updated_at in PostgreSQL so cross-device / cross-lambda writes
+    // are immediately visible on every read (only downloads payload when updated_at changed).
     const inflightKey =
       requiredSlices && requiredSlices.length > 0
         ? [...targetSlices].sort().join(',')
@@ -725,7 +714,10 @@ class ERPDataStore {
 
   // Read Accessors
   public getState(): DatabaseState {
-    this.syncFromDisk();
+    const isTest = process.env.NODE_ENV === 'test' || Boolean(process.env.IS_TEST);
+    if (isTest || !process.env.DATABASE_URL) {
+      this.syncFromDisk();
+    }
     return this.state;
   }
 

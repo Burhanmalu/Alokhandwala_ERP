@@ -232,20 +232,34 @@ export class ProjectAuditService {
       }
 
       const amt = Number(tx.amount) || 0;
-      const scafAgreed = scafBaseAgreedMap.get(tx.scaffoldingId) ?? 0;
-      const scafPrevPaid = scafBasePaidMap.get(tx.scaffoldingId) ?? 0;
+      const isProjectGeneral = tx.scaffoldingId === 'PROJECT_GENERAL' || scafItems.length === 0;
+      const openingPaid = Number((project as any).openingPaymentReceived ?? 0);
+      const projAgreedTotal = Number(project.totalAmount ?? project.agreedProjectPrice ?? 0);
+      const scafAgreed = isProjectGeneral ? projAgreedTotal : (scafBaseAgreedMap.get(tx.scaffoldingId) ?? 0);
+      const scafPrevPaid = isProjectGeneral
+        ? round2(openingPaid + runningProjectBasePaid)
+        : (scafBasePaidMap.get(tx.scaffoldingId) ?? 0);
       const scafPrevOutstanding = isBase ? Math.max(0, round2(scafAgreed - scafPrevPaid)) : undefined;
 
       if (isBase && !tx.isReversed) {
-        scafBasePaidMap.set(tx.scaffoldingId, round2(scafPrevPaid + amt));
+        if (!isProjectGeneral) {
+          scafBasePaidMap.set(tx.scaffoldingId, round2(scafPrevPaid + amt));
+        }
         runningProjectBasePaid = round2(runningProjectBasePaid + amt);
       }
 
       const scafAfterOutstanding = isBase
-        ? Math.max(0, round2(scafAgreed - (scafBasePaidMap.get(tx.scaffoldingId) ?? 0)))
+        ? isProjectGeneral
+          ? Math.max(0, round2(projAgreedTotal - round2(openingPaid + runningProjectBasePaid)))
+          : Math.max(0, round2(scafAgreed - (scafBasePaidMap.get(tx.scaffoldingId) ?? 0)))
         : undefined;
+      const isLegacyTx = Boolean((tx as any).isLegacy || tx.paymentMode === ('LEGACY' as any));
       const catLabel =
-        tx.chargeCategory === 'BUFFER_PERIOD'
+        isLegacyTx
+          ? 'Legacy / Historical Payment'
+          : isProjectGeneral
+          ? 'Financial – Payment'
+          : tx.chargeCategory === 'BUFFER_PERIOD'
           ? 'Buffer Payment'
           : tx.chargeCategory === 'EXTEND_RENTAL'
           ? 'Extra Rental Payment'
@@ -255,9 +269,13 @@ export class ProjectAuditService {
         id: `audit-pay-${tx.id}`,
         projectId: project.id,
         category: 'PAYMENT',
-        eventType: tx.isReversed ? 'PAYMENT_REVERSED' : 'PAYMENT_RECEIVED',
-        title: tx.isReversed ? `${catLabel} Reversed` : `${catLabel} Received`,
-        description: `${tx.scaffoldingLabel} · ${tx.paymentMode?.replace(/_/g, ' ') || 'CASH'}${tx.transactionReference ? ` (Ref: ${tx.transactionReference})` : ''}`,
+        eventType: tx.isReversed ? 'PAYMENT_REVERSED' : isLegacyTx ? 'LEGACY_PAYMENT_MIGRATED' : 'PAYMENT_RECEIVED',
+        title: tx.isReversed ? `${catLabel} Reversed` : isLegacyTx ? 'Legacy / Historical Payment' : `${catLabel} Received`,
+        description: isLegacyTx
+          ? `Legacy Record / Historical Payment — ${formatINR(amt, amt % 1 !== 0)} (cumulative received amount preserved)`
+          : isProjectGeneral
+          ? `Payment of ${formatINR(amt, amt % 1 !== 0)} received through ${tx.paymentMode?.replace(/_/g, ' ') || 'CASH'}.${tx.transactionReference ? ` Ref: ${tx.transactionReference}` : ''}`
+          : `${tx.scaffoldingLabel} · ${tx.paymentMode?.replace(/_/g, ' ') || 'CASH'}${tx.transactionReference ? ` (Ref: ${tx.transactionReference})` : ''}`,
         eventAt: txAt,
         eventDate: toDateOnlyString(tx.paymentDate || txAt) || txAt.slice(0, 10),
         amount: amt,
@@ -274,8 +292,8 @@ export class ProjectAuditService {
             : undefined,
         details: [
           { label: 'Scaffolding', value: tx.scaffoldingLabel },
-          { label: 'Payment Date', value: formatDate(tx.paymentDate || txAt) },
-          { label: 'Payment Mode', value: tx.paymentMode?.replace(/_/g, ' ') || 'CASH' },
+          { label: 'Payment Date', value: tx.paymentDate ? formatDate(tx.paymentDate) : 'Legacy Record (Date N/A)' },
+          { label: 'Payment Mode', value: isLegacyTx ? 'Legacy Record' : tx.paymentMode?.replace(/_/g, ' ') || 'CASH' },
           ...(tx.transactionReference ? [{ label: 'Transaction Ref', value: tx.transactionReference }] : []),
           ...(tx.remarks ? [{ label: 'Remarks', value: tx.remarks }] : []),
           ...(scafPrevOutstanding !== undefined

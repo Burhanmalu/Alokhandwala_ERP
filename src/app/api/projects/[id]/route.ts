@@ -569,6 +569,39 @@ export async function PATCH(
         proj.balanceAmount = finalBalance;
         proj.completionDueAmount = finalBalance;
 
+        // Keep scaffoldingPayments in sync when Edit Project modifies paymentReceived on a project without scaffoldingItems
+        const paymentDelta = Math.round((finalReceived - prevPaymentReceived) * 100) / 100;
+        if (!summary && paymentDelta !== 0) {
+          if (!Array.isArray(proj.scaffoldingPayments)) proj.scaffoldingPayments = [];
+          const hasTx = proj.scaffoldingPayments.length > 0;
+          if (hasTx || paymentDelta > 0) {
+            const adjNow = new Date().toISOString();
+            if (paymentDelta > 0) {
+              proj.scaffoldingPayments.unshift({
+                id: `pay-adj-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+                projectId: proj.id,
+                scaffoldingId: 'PROJECT_GENERAL',
+                scaffoldingNumber: 0,
+                scaffoldingLabel: 'Project Payment (Edited)',
+                chargeCategory: 'SCAFFOLDING',
+                paymentDate: adjNow.slice(0, 10),
+                amount: paymentDelta,
+                paymentMode: 'OTHER',
+                remarks: 'Payment adjusted via Edit Project',
+                recordedById: body.actorId || 'usr-admin-01',
+                recordedByName: body.actorName || 'Admin',
+                createdAt: adjNow,
+              });
+            } else {
+              // paymentDelta < 0: keep sum(scaffoldingPayments) consistent by adjusting openingPaymentReceived or recording negative adjustment
+              const activeSum = proj.scaffoldingPayments
+                .filter((tx: any) => !tx.isReversed)
+                .reduce((s: number, tx: any) => s + (Number(tx.amount) || 0), 0);
+              (proj as any).openingPaymentReceived = Math.round((finalReceived - activeSum) * 100) / 100;
+            }
+          }
+        }
+
         proj.remark = body.remark !== undefined ? (body.remark ? body.remark.trim() : undefined) : proj.remark;
         proj.siteRemarks = proj.remark;
         proj.followUpDate = body.followUpDate || undefined;
@@ -596,7 +629,6 @@ export async function PATCH(
         }
 
         proj.updatedAt = new Date().toISOString();
-        const paymentDelta = Math.round((finalReceived - prevPaymentReceived) * 100) / 100;
         if (paymentDelta > 0) {
           if (!state.notifications) state.notifications = [];
           state.notifications.unshift({

@@ -47,6 +47,12 @@ function recomputeProjectScaffoldingTotals(project: any, now: string) {
   project.advancePaidAmount = summary.totalReceived;
   project.balanceAmount = summary.totalBalance;
   project.completionDueAmount = summary.totalBalance;
+  project.paymentStatus =
+    summary.totalReceived <= 0
+      ? 'UNPAID'
+      : summary.totalBalance <= 0
+      ? 'PAID'
+      : 'PARTIALLY_PAID';
   project.updatedAt = now;
   return summary;
 }
@@ -102,6 +108,91 @@ export async function POST(
 
       const items = project.scaffoldingItems || [];
       const now = new Date().toISOString();
+
+      if (scaffoldingId === 'PROJECT_GENERAL' || items.length === 0) {
+        // Preserve any pre-existing lump-sum received amount before adding transaction entries
+        if (project.scaffoldingPayments.length === 0 && project.openingPaymentReceived === undefined) {
+          project.openingPaymentReceived = Math.max(
+            0,
+            Math.round((Number(project.paymentReceived ?? project.advancePaidAmount ?? 0)) * 100) / 100
+          );
+        }
+
+        const preSummary = computeProjectFinancialSummary(project);
+        if (preSummary.totalAgreedAmount > 0 && amount > preSummary.totalBalance + 0.01) {
+          throw new Error(
+            `Payment ₹${amount.toLocaleString('en-IN')} exceeds remaining project balance ₹${preSummary.totalBalance.toLocaleString('en-IN')}.`
+          );
+        }
+
+        const tx: ScaffoldingPaymentTransaction = {
+          id: `pay-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          projectId: project.id,
+          scaffoldingId: 'PROJECT_GENERAL',
+          scaffoldingNumber: 0,
+          scaffoldingLabel: 'Project Payment',
+          chargeCategory: 'SCAFFOLDING',
+          paymentDate,
+          amount,
+          paymentMode,
+          transactionReference,
+          remarks,
+          clientRequestId,
+          recordedById: actorId,
+          recordedByName: actorName,
+          createdAt: now,
+        };
+
+        project.scaffoldingPayments.unshift(tx);
+        const summary = recomputeProjectScaffoldingTotals(project, now);
+
+        const customer = state.customers.find((c) => c.id === project.customerId);
+        if (customer) {
+          const stats = computeCustomerStatsFromProjects(customer.id, state.projects);
+          customer.outstandingBalance = stats.outstandingBalance;
+          customer.activeRentalsCount = stats.activeRentalsCount;
+          customer.updatedAt = now;
+        }
+
+        ReminderService.syncProjectPaymentReminderInState(state, project);
+
+        state.activityEvents.unshift({
+          id: `act-${Date.now()}`,
+          projectId: project.id,
+          eventType: 'SCAFFOLDING_PAYMENT_RECORDED',
+          eventTitle: 'Financial – Payment Received',
+          eventDescription: `Payment of ₹${amount.toLocaleString('en-IN')} received through ${paymentMode.replace(/_/g, ' ')}. Project Balance: ₹${summary.totalBalance.toLocaleString('en-IN')}.`,
+          actorId,
+          actorName,
+          createdAt: now,
+        });
+
+        state.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId,
+          actorEmail: actorName,
+          action: 'SCAFFOLDING_PAYMENT_RECORDED',
+          entityTable: 'projects',
+          entityId: project.id,
+          oldState: {
+            projectTotalBalance: preSummary.totalBalance,
+            projectTotalReceived: preSummary.totalReceived,
+          },
+          newState: {
+            paymentId: tx.id,
+            scaffoldingLabel: 'Project Payment',
+            amount,
+            paymentDate,
+            paymentMode,
+            transactionReference,
+            projectTotalReceived: summary.totalReceived,
+            projectTotalBalance: summary.totalBalance,
+          },
+          createdAt: now,
+        });
+
+        return project;
+      }
 
       if (scaffoldingId === 'ALL_SCAFFOLDING' || scaffoldingId === 'COMMON_ALL') {
         if (items.length === 0) {
