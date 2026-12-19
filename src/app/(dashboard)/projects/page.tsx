@@ -41,7 +41,7 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { Project, ProjectColor, ProjectStatus } from '@/lib/schema';
-import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus, getProjectDismantleSummary } from '@/lib/formatters';
+import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus, getProjectDismantleSummary, computeProjectFinancialSummary } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth/auth-context';
 import { ProjectFormModal } from '@/components/projects/ProjectFormModal';
 import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
@@ -664,13 +664,12 @@ function ProjectsListContent() {
   const getProjectRemovalDate = (p: Project) => getEffectiveRemovalDate(p);
 
   const getProjectFinancials = (p: Project) => {
-    const total = Number(p.totalAmount ?? p.agreedProjectPrice ?? p.quotationAmount ?? 0);
-    const received = Number(p.paymentReceived ?? p.advancePaidAmount ?? 0);
-    const balance =
-      p.balanceAmount !== undefined
-        ? Number(p.balanceAmount)
-        : Math.max(0, Math.round((total - received) * 100) / 100);
-    return { total, received, balance };
+    const summary = computeProjectFinancialSummary(p);
+    return {
+      total: summary.totalAgreedAmount,
+      received: summary.totalReceived,
+      balance: summary.totalBalance,
+    };
   };
 
   // Distinct dropdown filter lists
