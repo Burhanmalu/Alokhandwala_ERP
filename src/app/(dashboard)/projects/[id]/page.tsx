@@ -1346,9 +1346,10 @@ export default function ProjectWorkspacePage({
             </div>
             <div className="space-y-3 text-xs">
               {(() => {
-                const actualTotal = Number(project.totalAmount ?? project.agreedProjectPrice ?? project.quotationAmount ?? 0);
-                const actualReceived = Number(project.paymentReceived ?? project.advancePaidAmount ?? 0);
-                const actualBalance = Math.max(0, Math.round((actualTotal - actualReceived) * 100) / 100);
+                const finSummary = computeProjectFinancialSummary(project);
+                const actualTotal = finSummary.totalAgreedAmount;
+                const actualReceived = finSummary.totalReceived;
+                const actualBalance = finSummary.totalBalance;
                 const dims = extractProjectDimensions(project);
                 return (
                   <>
@@ -1368,7 +1369,7 @@ export default function ProjectWorkspacePage({
                     <div className="flex justify-between items-center py-1 border-b border-[#f0e8db]">
                       <span className="text-stone-500">Total Agreed Price</span>
                       <span className="font-mono font-bold text-stone-900">
-                        {actualTotal > 0 ? formatINR(actualTotal) : '-'}
+                        {project.totalAmount !== undefined && project.totalAmount !== null ? formatINR(actualTotal, actualTotal % 1 !== 0) : 'Unavailable'}
                       </span>
                     </div>
                     {dims.elevationAreaSqFt > 0 && (
