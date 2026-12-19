@@ -809,4 +809,10 @@ class ERPDataStore {
   }
 }
 
-export const dbStore = new ERPDataStore();
+const globalForStore = globalThis as unknown as {
+  __alokhandwalaErpStore?: ERPDataStore;
+};
+
+export const dbStore: ERPDataStore =
+  globalForStore.__alokhandwalaErpStore ??
+  (globalForStore.__alokhandwalaErpStore = new ERPDataStore());
