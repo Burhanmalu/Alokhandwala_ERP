@@ -548,6 +548,11 @@ class ERPDataStore {
 
       const { isPostgresEnabled, getDbPool, ensureErpStateTable } = await import('./postgres');
       if (!isPostgresEnabled()) {
+        if (process.env.VERCEL) {
+          throw new Error(
+            'Production database (DATABASE_URL) is not configured on Vercel. Please add DATABASE_URL in Vercel Project Settings → Environment Variables.'
+          );
+        }
         this.syncFromDisk();
         const result = await fn(this.state);
         this.saveStateToDiskBestEffort();

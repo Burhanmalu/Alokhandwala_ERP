@@ -45,10 +45,10 @@ export async function GET(req: NextRequest) {
     }
     if (search) {
       projects = projects.filter(p => 
-        p.projectCode.toLowerCase().includes(search) ||
-        p.customerName.toLowerCase().includes(search) ||
-        p.siteName.toLowerCase().includes(search) ||
-        p.supervisorName.toLowerCase().includes(search)
+        (p.projectCode || '').toLowerCase().includes(search) ||
+        (p.customerName || '').toLowerCase().includes(search) ||
+        (p.siteName || '').toLowerCase().includes(search) ||
+        (p.supervisorName || '').toLowerCase().includes(search)
       );
     }
 
