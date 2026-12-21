@@ -41,7 +41,7 @@ import {
   ArrowUpDown
 } from 'lucide-react';
 import { Project, ProjectColor, ProjectStatus } from '@/lib/schema';
-import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus, getProjectDismantleSummary, computeProjectFinancialSummary } from '@/lib/formatters';
+import { formatINR, formatDate, getStatusBadgeConfig, getDaysDifference, extractProjectDimensions, calculateRentalDurationBreakdown, getRemainingDaysInfo, getFollowUpStatus, getEffectiveRemovalDate, getProjectInstallDateStr, isDateNotApplicableStatus, getProjectDismantleSummary, computeProjectFinancialSummary, classifyProjectColor } from '@/lib/formatters';
 import { useAuth } from '@/lib/auth/auth-context';
 import { ProjectFormModal } from '@/components/projects/ProjectFormModal';
 import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
@@ -114,13 +114,8 @@ const PROJECT_COLOR_META: Record<
   },
 };
 
-function getEffectiveProjectColor(p: Project, finBalance: number, isDismantleCompleted: boolean): ProjectColor {
-  if (p.projectColor && PROJECT_COLOR_META[p.projectColor]) {
-    return p.projectColor;
-  }
-  if (isDismantleCompleted && finBalance <= 0) return 'GREEN';
-  if (p.status === 'REMOVAL_PENDING' || (isDismantleCompleted && finBalance > 0)) return 'BLUE';
-  return 'WHITE';
+function getEffectiveProjectColor(p: Project, _finBalance?: number, _isDismantleCompleted?: boolean): ProjectColor {
+  return classifyProjectColor(p).color;
 }
 
 const STATUS_TABS: { key: string; label: string }[] = [
@@ -1778,15 +1773,19 @@ function ProjectsListContent() {
                         })()}
                       </td>
                       <td className="px-3 py-3 whitespace-nowrap">
-                        <div className="flex flex-col items-start gap-1">
-                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
-                            <span>{badge.label}</span>
-                          </span>
-                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${colorMeta.badgeClass}`}>
-                            <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorMeta.dotClass}`} />
-                            <span>{colorMeta.shortLabel}</span>
-                          </span>
+                        <div className="flex flex-col items-start gap-1.5">
+                          <div>
+                            <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badge.className}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${badge.dotColor}`} />
+                              <span>{badge.label}</span>
+                            </span>
+                          </div>
+                          <div>
+                            <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${colorMeta.badgeClass}`}>
+                              <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${colorMeta.dotClass}`} />
+                              <span>Colour: {colorMeta.shortLabel}</span>
+                            </span>
+                          </div>
                           {p.manualVerificationRequired && (
                             <span
                               className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300 whitespace-nowrap"

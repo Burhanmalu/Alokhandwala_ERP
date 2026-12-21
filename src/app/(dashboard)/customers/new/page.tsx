@@ -20,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/auth-context';
 import { isValidGSTIN } from '@/lib/validations';
+import { FieldErrors, getFieldBorderClass, scrollToFirstInvalidField } from '@/lib/form-validation';
+import { FieldErrorMessage, FormValidationSummary } from '@/components/ui/FormErrorFeedback';
 
 export default function NewCustomerPage() {
   const router = useRouter();
@@ -41,6 +43,16 @@ export default function NewCustomerPage() {
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   const validateGst = (val: string) => {
     if (!val || !val.trim()) {
@@ -59,21 +71,32 @@ export default function NewCustomerPage() {
     e.preventDefault();
     setError(null);
 
-    if (!companyName.trim() || !phone.trim() || !billingAddress.trim()) {
-      setError('Please fill all mandatory fields marked with an asterisk (*).');
-      return;
+    const errs: FieldErrors = {};
+    if (!companyName.trim()) {
+      errs.companyName = 'Customer Name is required.';
     }
-
+    if (!phone.trim()) {
+      errs.phone = 'Direct Contact Phone / Mobile is required.';
+    }
+    if (!billingAddress.trim()) {
+      errs.billingAddress = 'Address is required.';
+    }
     if (hasGst) {
       if (!gstin.trim()) {
-        setError('Please enter client GST Number or uncheck the GST Number option.');
-        return;
-      }
-      if (!isValidGSTIN(gstin)) {
-        setError('Please enter a valid 15-character Indian GSTIN or uncheck the GST Number option.');
-        return;
+        errs.gstin = 'Please enter client GST Number or uncheck the GST Number option.';
+      } else if (!isValidGSTIN(gstin)) {
+        errs.gstin = 'Please enter a valid 15-character Indian GSTIN or uncheck the GST Number option.';
       }
     }
+
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      requestAnimationFrame(() => {
+        scrollToFirstInvalidField(errs, ['companyName', 'phone', 'billingAddress', 'gstin']);
+      });
+      return;
+    }
+    setFieldErrors({});
 
     setLoading(true);
     try {
@@ -153,7 +176,8 @@ export default function NewCustomerPage() {
       )}
 
       {/* Main Form */}
-      <form onSubmit={handleSubmit} className="space-y-5">
+      <form noValidate onSubmit={handleSubmit} className="space-y-5">
+        <FormValidationSummary errors={fieldErrors} generalError={error} />
         {/* Company Identity */}
         <div className="bg-white p-5 rounded-lg border border-[#e8decb] shadow-2xs space-y-4">
           <div className="flex items-center justify-between border-b border-[#f0e8db] pb-3">
@@ -165,7 +189,7 @@ export default function NewCustomerPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2" data-field="companyName">
               <label className="block font-semibold text-stone-700 mb-1">
                 Customer Name <span className="text-rose-600">*</span>
               </label>
@@ -173,10 +197,15 @@ export default function NewCustomerPage() {
                 type="text"
                 placeholder="e.g. Hasan Malubhaiwala"
                 value={companyName}
-                onChange={(e) => setCompanyName(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.companyName)}
+                onChange={(e) => {
+                  setCompanyName(e.target.value);
+                  clearFieldError('companyName');
+                }}
                 required
-                className="w-full p-2.5 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none font-semibold text-stone-900"
+                className={`w-full p-2.5 bg-[#fbf9f5] border rounded-md focus:bg-white focus:outline-none font-semibold text-stone-900 ${getFieldBorderClass(Boolean(fieldErrors.companyName))}`}
               />
+              <FieldErrorMessage error={fieldErrors.companyName} />
             </div>
 
             <div>
@@ -217,7 +246,7 @@ export default function NewCustomerPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2" data-field="phone">
               <label className="block font-semibold text-stone-700 mb-1">
                 Direct Contact Phone / Mobile <span className="text-rose-600">*</span>
               </label>
@@ -225,10 +254,15 @@ export default function NewCustomerPage() {
                 type="tel"
                 placeholder="e.g. +91 98210 11223"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.phone)}
+                onChange={(e) => {
+                  setPhone(e.target.value);
+                  clearFieldError('phone');
+                }}
                 required
-                className="w-full p-2.5 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md focus:bg-white focus:border-[#8f6541] focus:outline-none font-mono"
+                className={`w-full p-2.5 bg-[#fbf9f5] border rounded-md focus:bg-white focus:outline-none font-mono ${getFieldBorderClass(Boolean(fieldErrors.phone))}`}
               />
+              <FieldErrorMessage error={fieldErrors.phone} />
             </div>
           </div>
         </div>
@@ -244,7 +278,7 @@ export default function NewCustomerPage() {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-            <div className="sm:col-span-2">
+            <div className="sm:col-span-2" data-field="billingAddress">
               <label className="block font-semibold text-stone-700 mb-1">
                 Address <span className="text-rose-600">*</span>
               </label>
@@ -252,10 +286,15 @@ export default function NewCustomerPage() {
                 rows={2}
                 placeholder="Full official registered address for GST tax invoices..."
                 value={billingAddress}
-                onChange={(e) => setBillingAddress(e.target.value)}
+                aria-invalid={Boolean(fieldErrors.billingAddress)}
+                onChange={(e) => {
+                  setBillingAddress(e.target.value);
+                  clearFieldError('billingAddress');
+                }}
                 required
-                className="w-full p-2.5 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                className={`w-full p-2.5 bg-[#fbf9f5] border rounded-md focus:bg-white focus:outline-none ${getFieldBorderClass(Boolean(fieldErrors.billingAddress))}`}
               />
+              <FieldErrorMessage error={fieldErrors.billingAddress} />
             </div>
 
             {/* GST Number Checkbox & Conditional Input */}

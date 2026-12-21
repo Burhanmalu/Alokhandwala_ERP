@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import {
+  classifyProjectColor,
   computeCommonScaffoldingAllocation,
   computeCustomerStatsFromProjects,
   computeProjectFinancialSummary,
@@ -53,6 +54,7 @@ function recomputeProjectScaffoldingTotals(project: any, now: string) {
       : summary.totalBalance <= 0
       ? 'PAID'
       : 'PARTIALLY_PAID';
+  project.projectColor = classifyProjectColor(project).color;
   project.updatedAt = now;
   return summary;
 }

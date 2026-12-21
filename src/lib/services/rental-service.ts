@@ -16,6 +16,7 @@ import {
 import {
   calculateExtendedRemovalDate,
   calculateRentalDurationBreakdown,
+  classifyProjectColor,
   computeCustomerStatsFromProjects,
   computeProjectFinancialSummary,
   computeSelectedUnitsFinancialSummary,
@@ -276,6 +277,17 @@ export class RentalService {
       const project = state.projects.find(p => p.id === data.projectId || p.projectCode === data.projectId);
       if (!project) throw new Error('Project not found');
 
+      if (
+        project.dismantleStatus === 'COMPLETED' ||
+        project.status === 'CLOSED' ||
+        project.status === 'RETURNED_RECONCILIATION' ||
+        Boolean(project.actualDismantlingDate)
+      ) {
+        throw new Error(
+          'Dismantling is completed. Buffer Period controls are frozen and new entries are not allowed.'
+        );
+      }
+
       if (!['INSTALLED', 'ACTIVE_RENTAL', 'BUFFER_PERIOD', 'EXTENDED', 'REMOVAL_PENDING'].includes(project.status)) {
         throw new Error(`Cannot apply buffer period to project in status ${project.status}`);
       }
@@ -527,6 +539,9 @@ export class RentalService {
 
       const oldStatus = project.status;
       project.status = 'BUFFER_PERIOD';
+      if (project.dismantleStatus === 'IN_PROGRESS') {
+        project.dismantleStatus = 'PENDING';
+      }
       project.bufferEndDate = bufferDeadlineStr;
       project.removalDate = bufferDeadlineStr;
       project.bufferDaysApplied = bufferDays;
@@ -565,6 +580,8 @@ export class RentalService {
         }
       }
 
+      project.projectColor = classifyProjectColor(project).color;
+
       // Financial update ONLY when Paid is selected (legacy non-scaffolding override)
       if (!data.scaffoldingConfigs?.length && effectivePaymentStatus === 'PAID' && bufferChargeAdded === 0) {
         const currentTotal = Number(project.totalAmount ?? project.agreedProjectPrice ?? 0);
@@ -602,6 +619,8 @@ export class RentalService {
           customer.updatedAt = now;
         }
       }
+
+      project.projectColor = classifyProjectColor(project).color;
 
       const installDate = getProjectInstallDateStr(project);
       if (installDate) {
@@ -1091,6 +1110,9 @@ export class RentalService {
 
       const oldStatus = project.status;
       project.status = 'EXTENDED';
+      if (project.dismantleStatus === 'IN_PROGRESS' || project.dismantleStatus === 'COMPLETED') {
+        project.dismantleStatus = 'PENDING';
+      }
       project.rentalEndDate = newEndStr;
       project.removalDate = newEndStr;
       project.bufferEndDate = undefined;
@@ -1098,12 +1120,36 @@ export class RentalService {
       project.bufferActivatedAt = undefined;
       project.updatedAt = now;
 
+      if (
+        extPaymentReceived > 0 &&
+        (!project.scaffoldingItems || project.scaffoldingItems.length === 0)
+      ) {
+        if (!project.scaffoldingPayments) project.scaffoldingPayments = [];
+        project.scaffoldingPayments.unshift({
+          id: `pay-ext-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          projectId: project.id,
+          scaffoldingId: 'PROJECT_GENERAL',
+          scaffoldingNumber: 0,
+          scaffoldingLabel: 'Extra Rental Payment',
+          chargeCategory: 'EXTEND_RENTAL',
+          paymentDate: now.slice(0, 10),
+          amount: extPaymentReceived,
+          paymentMode: 'OTHER',
+          remarks: 'Payment recorded during Rental Extension',
+          recordedById: data.actorId,
+          recordedByName: data.actorName,
+          createdAt: now,
+        });
+      }
+
       project.totalAmount = nextTotal;
       project.agreedProjectPrice = project.totalAmount;
       project.paymentReceived = nextReceived;
       project.advancePaidAmount = project.paymentReceived;
       project.balanceAmount = nextBalance;
       project.completionDueAmount = project.balanceAmount;
+      project.paymentStatus = nextReceived <= 0 ? 'UNPAID' : nextBalance <= 0 ? 'PAID' : 'PARTIALLY_PAID';
+      project.projectColor = classifyProjectColor(project).color;
 
       const customer = state.customers.find(c => c.id === project.customerId);
       if (customer) {

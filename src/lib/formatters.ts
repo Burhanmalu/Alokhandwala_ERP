@@ -1537,3 +1537,143 @@ export function getFollowUpStatus(
     daysDiff,
   };
 }
+
+export type ProjectColorCode = 'GREEN' | 'BLUE' | 'RED' | 'WHITE';
+
+export interface ProjectColorClassification {
+  color: ProjectColorCode;
+  label: string;
+  shortLabel: string;
+  isPreInstallation: boolean;
+  reason: string;
+}
+
+const PRE_INSTALLATION_STATUSES = new Set([
+  'NOT_INSTALLED',
+  'QUOTATION_DRAFT',
+  'QUOTATION_SENT',
+  'QUOTATION_ACCEPTED',
+  'QUOTATION_REJECTED',
+  'CONFIRMED_PROJECT',
+  'CANCELLED',
+]);
+
+/**
+ * Central, authoritative project colour classification.
+ * Priority:
+ * 1. Confirmed missing material or confirmed payment default -> RED
+ * 2. Removal in progress / completed with outstanding balance -> BLUE
+ * 3. Removal completed, closed, and balance ₹0 -> GREEN
+ * 4. Active scaffolding / active rental / active Buffer Period / Rental Extension -> WHITE
+ * 5. Pre-installation statuses -> preserved as neutral WHITE with isPreInstallation = true
+ */
+export function classifyProjectColor(project: any): ProjectColorClassification {
+  if (!project) {
+    return {
+      color: 'WHITE',
+      label: 'White – Currently Working',
+      shortLabel: 'White',
+      isPreInstallation: false,
+      reason: 'Default active classification',
+    };
+  }
+
+  const status = String(project.status || '');
+  if (PRE_INSTALLATION_STATUSES.has(status)) {
+    return {
+      color: 'WHITE',
+      label: 'Pre-Installation',
+      shortLabel: 'White',
+      isPreInstallation: true,
+      reason: `Pre-installation status (${status})`,
+    };
+  }
+
+  const fin = computeProjectFinancialSummary(project);
+  const disSummary = getProjectDismantleSummary(project);
+
+  const hasMissingMaterial =
+    Boolean(project.hasMissingMaterial) ||
+    (Array.isArray(project.materials) &&
+      project.materials.some((m: any) => Number(m?.missingQuantity || 0) > 0)) ||
+    (Array.isArray(project.challanReconciliation?.pendingMaterials) &&
+      project.challanReconciliation.pendingMaterials.some((pm: any) => Number(pm?.missingQty || 0) > 0));
+
+  const isConfirmedPaymentDefault =
+    Boolean(project.isPaymentDefault) ||
+    (project.projectColor === 'RED' && status !== 'CLOSED');
+
+  // 1. RED: Confirmed missing material or confirmed payment default
+  if (hasMissingMaterial || isConfirmedPaymentDefault) {
+    return {
+      color: 'RED',
+      label: 'Red – Attention Required',
+      shortLabel: 'Red',
+      isPreInstallation: false,
+      reason: hasMissingMaterial ? 'Confirmed missing material' : 'Confirmed payment default',
+    };
+  }
+
+  const isActiveWorkingStatus =
+    status === 'INSTALLED' ||
+    status === 'ACTIVE_RENTAL' ||
+    status === 'BUFFER_PERIOD' ||
+    status === 'EXTENDED' ||
+    status === 'EXTENSION_REQUESTED' ||
+    status === 'SHIFTING_PENDING' ||
+    status === 'SHIFTING_IN_PROGRESS' ||
+    status === 'SCHEDULED';
+
+  const isDismantleCompleted =
+    disSummary.totalUnits > 0
+      ? disSummary.allDismantled
+      : project.dismantleStatus === 'COMPLETED' ||
+        status === 'CLOSED' ||
+        status === 'RETURNED_RECONCILIATION' ||
+        (Boolean(project.actualDismantlingDate) && !isActiveWorkingStatus);
+
+  const isRemovalInProgress =
+    status === 'REMOVAL_PENDING' ||
+    status === 'RETURNED_RECONCILIATION' ||
+    (project.dismantleStatus === 'IN_PROGRESS' && !isActiveWorkingStatus);
+
+  // 2 & 3. Removal completed -> GREEN if balance == 0, else BLUE
+  if (isDismantleCompleted) {
+    if (fin.totalBalance <= 0) {
+      return {
+        color: 'GREEN',
+        label: 'Green – Completed',
+        shortLabel: 'Green',
+        isPreInstallation: false,
+        reason: 'Dismantling completed and full payment received',
+      };
+    }
+    return {
+      color: 'BLUE',
+      label: 'Blue – Removal / Payment Pending',
+      shortLabel: 'Blue',
+      isPreInstallation: false,
+      reason: 'Dismantling completed with outstanding balance',
+    };
+  }
+
+  // 2. Removal in progress or partial dismantle with outstanding balance -> BLUE
+  if (isRemovalInProgress || disSummary.hasDismantledWithBalance) {
+    return {
+      color: 'BLUE',
+      label: 'Blue – Removal / Payment Pending',
+      shortLabel: 'Blue',
+      isPreInstallation: false,
+      reason: 'Removal in progress with pending payment',
+    };
+  }
+
+  // 4. Active scaffolding / active rental / Buffer Period / Rental Extension -> WHITE
+  return {
+    color: 'WHITE',
+    label: 'White – Currently Working',
+    shortLabel: 'White',
+    isPreInstallation: false,
+    reason: 'Active installed project',
+  };
+}

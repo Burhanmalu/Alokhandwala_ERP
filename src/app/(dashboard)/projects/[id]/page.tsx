@@ -52,6 +52,7 @@ import {
   formatDate,
   formatDateTime,
   getStatusBadgeConfig,
+  classifyProjectColor,
   calculateScaffoldingArea,
   extractProjectDimensions,
   calculateRentalDurationBreakdown,
@@ -66,6 +67,7 @@ import {
   toDateOnlyString,
   isDateNotApplicableStatus,
 } from '@/lib/formatters';
+import { scrollToFirstInvalidField } from '@/lib/form-validation';
 import { useAuth } from '@/lib/auth/auth-context';
 import { processAndUploadImage } from '@/lib/image-utils';
 import { OFFICIAL_TERMS_AND_CONDITIONS } from '@/lib/constants/terms-and-conditions';
@@ -197,6 +199,24 @@ export default function ProjectWorkspacePage({
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
   const paymentClientReqIdRef = React.useRef<string>('');
+
+  useEffect(() => {
+    if (bufferError) {
+      requestAnimationFrame(() => scrollToFirstInvalidField({ bufferError }, ['bufferError']));
+    }
+  }, [bufferError]);
+
+  useEffect(() => {
+    if (extendError) {
+      requestAnimationFrame(() => scrollToFirstInvalidField({ extendError }, ['extendError']));
+    }
+  }, [extendError]);
+
+  useEffect(() => {
+    if (paymentError) {
+      requestAnimationFrame(() => scrollToFirstInvalidField({ paymentError }, ['paymentError']));
+    }
+  }, [paymentError]);
 
   // Undo / Reopen Closed Project Modal States
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
@@ -1039,6 +1059,12 @@ export default function ProjectWorkspacePage({
   }
 
   const badge = getStatusBadgeConfig(project.status);
+  const colorInfo = classifyProjectColor(project);
+  const isDismantleFrozen =
+    project.dismantleStatus === 'COMPLETED' ||
+    project.status === 'CLOSED' ||
+    project.status === 'RETURNED_RECONCILIATION' ||
+    Boolean(project.actualDismantlingDate);
   const installDate = getProjectInstallDateStr(project);
   const effectiveRemovalDate = getEffectiveRemovalDate(project);
   const effectiveDuration = calculateRentalDurationBreakdown(installDate, effectiveRemovalDate);
@@ -1115,8 +1141,35 @@ export default function ProjectWorkspacePage({
             </h1>
             <span className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs font-semibold border ${badge.className}`}>
               <span className={`w-2 h-2 rounded-full ${badge.dotColor}`} />
-              {badge.label}
+              <span>{badge.label}</span>
             </span>
+            {!colorInfo.isPreInstallation && (
+              <span
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold border ${
+                  colorInfo.color === 'GREEN'
+                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                    : colorInfo.color === 'BLUE'
+                    ? 'bg-sky-100 text-sky-900 border-sky-300'
+                    : colorInfo.color === 'RED'
+                    ? 'bg-rose-100 text-rose-900 border-rose-300'
+                    : 'bg-white text-stone-700 border-stone-300'
+                }`}
+                title={colorInfo.reason}
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    colorInfo.color === 'GREEN'
+                      ? 'bg-emerald-500'
+                      : colorInfo.color === 'BLUE'
+                      ? 'bg-sky-500'
+                      : colorInfo.color === 'RED'
+                      ? 'bg-rose-600'
+                      : 'bg-stone-400'
+                  }`}
+                />
+                <span>{colorInfo.shortLabel}</span>
+              </span>
+            )}
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs border ${remainingDaysInfo.severity === 'danger' || remainingDaysInfo.severity === 'overdue'
                   ? 'font-bold shadow-2xs'
@@ -1177,7 +1230,7 @@ export default function ProjectWorkspacePage({
             )}
 
             {/* Active Rental Operations: Buffer Period, Extend Rental, Dismantle */}
-            {['INSTALLED', 'ACTIVE_RENTAL', 'BUFFER_PERIOD', 'EXTENDED', 'REMOVAL_PENDING'].includes(project.status) && (
+            {!isDismantleFrozen && ['INSTALLED', 'ACTIVE_RENTAL', 'BUFFER_PERIOD', 'EXTENDED', 'REMOVAL_PENDING'].includes(project.status) && (
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 w-full sm:w-auto sm:justify-end">
                 {can('PROJECT_BUFFER_REQUEST') && (
                   <button
@@ -2930,7 +2983,7 @@ export default function ProjectWorkspacePage({
 
             <div className="p-5 space-y-3.5">
               {paymentError && (
-                <div className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold">
+                <div data-field="paymentError" role="alert" className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold">
                   {paymentError}
                 </div>
               )}

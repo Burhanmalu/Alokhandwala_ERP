@@ -9,6 +9,7 @@ import {
   calculateScaffoldingArea,
   calculateRentalDurationBreakdown,
   computeCustomerStatsFromProjects,
+  classifyProjectColor,
   computeProjectFinancialSummary,
   getEffectiveRemovalDate,
   toDateOnlyString,
@@ -629,6 +630,7 @@ export async function PATCH(
         }
 
         proj.updatedAt = new Date().toISOString();
+        proj.projectColor = classifyProjectColor(proj).color;
         if (paymentDelta > 0) {
           if (!state.notifications) state.notifications = [];
           state.notifications.unshift({

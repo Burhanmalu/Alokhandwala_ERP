@@ -375,6 +375,7 @@ export interface Project {
   totalAmount?: number;
   paymentReceived?: number;
   openingPaymentReceived?: number;
+  paymentStatus?: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
   balanceAmount?: number;
   scaffoldingCount?: number;
   scaffoldingItems?: ScaffoldingFinancialItem[];
@@ -422,6 +423,8 @@ export interface Project {
   bufferHistory?: ScaffoldingBufferRecord[];
   rentalExtensionHistory?: ScaffoldingRentalExtensionRecord[];
   projectColor?: ProjectColor;
+  isPaymentDefault?: boolean;
+  hasMissingMaterial?: boolean;
   excelRefId?: string;
   manualVerificationRequired?: boolean;
   manualVerificationReason?: string;
@@ -978,6 +981,9 @@ export interface Notification {
   notificationDate?: string;
   scheduledTime?: string;
   isRead: boolean;
+  isDismissed?: boolean;
+  dismissedAt?: string;
+  dismissedBy?: string;
   createdAt: string;
 }
 

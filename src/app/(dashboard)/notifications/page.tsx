@@ -15,6 +15,10 @@ import {
   Trash2,
   Search,
   MailOpen,
+  Loader2,
+  CheckSquare,
+  Square,
+  X,
 } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
@@ -32,6 +36,10 @@ export default function NotificationsPage() {
   const [error, setError] = useState<string | null>(null);
   const [selectedFilters, setSelectedFilters] = useState<string[]>([]);
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [bulkProcessing, setBulkProcessing] = useState(false);
+  const [feedbackBanner, setFeedbackBanner] = useState<string | null>(null);
+  const [clearConfirmOpen, setClearConfirmOpen] = useState(false);
 
   useEffect(() => {
     if (currentUser && currentUser.role !== 'ADMIN') {
@@ -68,17 +76,133 @@ export default function NotificationsPage() {
   };
 
   const handleMarkAllRead = async () => {
-    await fetch('/api/notifications', {
-      method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        markAllRead: true,
-        role: currentUser?.role,
-        userId: currentUser?.id,
-      }),
-    });
-    await fetchNotifications();
-    window.dispatchEvent(new Event('notifications-updated'));
+    if (bulkProcessing || unreadCount === 0) return;
+    setError(null);
+    setFeedbackBanner(null);
+    setBulkProcessing(true);
+    try {
+      const res = await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          markAllRead: true,
+          role: currentUser?.role,
+          userId: currentUser?.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to mark all notifications as read');
+      }
+      await fetchNotifications();
+      window.dispatchEvent(new Event('notifications-updated'));
+      setFeedbackBanner('All notifications marked as read.');
+    } catch (e: any) {
+      setError(e.message || 'Unable to mark notifications as read');
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
+  const handleBulkMarkSelectedRead = async () => {
+    if (bulkProcessing || selectedIds.length === 0) return;
+    setError(null);
+    setFeedbackBanner(null);
+    setBulkProcessing(true);
+    try {
+      const res = await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          notificationIds: selectedIds,
+          isRead: true,
+          role: currentUser?.role,
+          userId: currentUser?.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to mark selected notifications as read');
+      }
+      const count = selectedIds.length;
+      setSelectedIds([]);
+      await fetchNotifications();
+      window.dispatchEvent(new Event('notifications-updated'));
+      setFeedbackBanner(`${count} selected notification(s) marked as read.`);
+    } catch (e: any) {
+      setError(e.message || 'Unable to mark selected notifications as read');
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
+  const handleBulkDismissSelected = async () => {
+    if (bulkProcessing || selectedIds.length === 0) return;
+    setError(null);
+    setFeedbackBanner(null);
+    setBulkProcessing(true);
+    try {
+      const res = await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dismissSelected: true,
+          notificationIds: selectedIds,
+          role: currentUser?.role,
+          userId: currentUser?.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to dismiss selected notifications');
+      }
+      const count = selectedIds.length;
+      setSelectedIds([]);
+      await fetchNotifications();
+      window.dispatchEvent(new Event('notifications-updated'));
+      setFeedbackBanner(`${count} selected notification(s) dismissed.`);
+    } catch (e: any) {
+      setError(e.message || 'Unable to dismiss selected notifications');
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
+  const handleClearAllNotifications = async () => {
+    if (bulkProcessing || notifications.length === 0) return;
+    setError(null);
+    setFeedbackBanner(null);
+    setBulkProcessing(true);
+    try {
+      const res = await fetch('/api/notifications', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dismissAll: true,
+          role: currentUser?.role,
+          userId: currentUser?.id,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to clear all notifications');
+      }
+      setSelectedIds([]);
+      setClearConfirmOpen(false);
+      await fetchNotifications();
+      window.dispatchEvent(new Event('notifications-updated'));
+      setFeedbackBanner('All active notifications have been cleared.');
+    } catch (e: any) {
+      setError(e.message || 'Unable to clear all notifications');
+    } finally {
+      setBulkProcessing(false);
+    }
+  };
+
+  const toggleSelectId = (id: string) => {
+    setSelectedIds((prev) =>
+      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id]
+    );
   };
 
   const handleToggleRead = async (n: Notification) => {
@@ -195,34 +319,110 @@ export default function NotificationsPage() {
           </h1>
         </div>
 
-        <button
-          onClick={handleMarkAllRead}
-          disabled={unreadCount === 0}
-          className="flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#24160c] bg-[#fbf9f5] border border-[#d6c7b2] rounded-lg hover:bg-[#f3ebe1] transition w-full sm:w-auto min-h-[38px] shrink-0 cursor-pointer disabled:opacity-50"
-        >
-          <Check className="w-4 h-4 text-[#8f6541]" />
-          <span>Mark All as Read</span>
-        </button>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full sm:w-auto">
+          <button
+            type="button"
+            onClick={handleMarkAllRead}
+            disabled={bulkProcessing || unreadCount === 0}
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#24160c] bg-[#fbf9f5] border border-[#d6c7b2] rounded-lg hover:bg-[#f3ebe1] transition w-full sm:w-auto min-h-[40px] shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            {bulkProcessing ? <Loader2 className="w-4 h-4 animate-spin text-[#8f6541]" /> : <Check className="w-4 h-4 text-[#8f6541]" />}
+            <span>Mark All as Read</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setClearConfirmOpen(true)}
+            disabled={bulkProcessing || notifications.length === 0}
+            className="flex items-center justify-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-rose-100 bg-[#6b1d2f] hover:bg-[#82243a] border border-[#8f2d43] rounded-lg transition w-full sm:w-auto min-h-[40px] shrink-0 cursor-pointer disabled:opacity-50"
+          >
+            <Trash2 className="w-4 h-4" />
+            <span>Clear All</span>
+          </button>
+        </div>
       </div>
 
-      {/* Multi-Select Filter & Search */}
+      {/* Multi-Select Filter, Search & Selection Bar */}
       <div className="bg-white p-3 rounded-xl border border-[#e5dac8] space-y-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9c826e]">Filter:</span>
-          <div className="w-60">
-            <MultiSelectFilter
-              placeholder={`All Notifications (${notifications.length})`}
-              options={tabs.filter((t) => t.key !== 'ALL').map((t) => ({
-                value: t.key,
-                label: t.label,
-                count: t.count,
-              }))}
-              selectedValues={selectedFilters}
-              onChange={setSelectedFilters}
-              searchableThreshold={99}
-            />
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-semibold uppercase tracking-wider text-[#9c826e]">Filter:</span>
+            <div className="w-full sm:w-60">
+              <MultiSelectFilter
+                placeholder={`All Notifications (${notifications.length})`}
+                options={tabs.filter((t) => t.key !== 'ALL').map((t) => ({
+                  value: t.key,
+                  label: t.label,
+                  count: t.count,
+                }))}
+                selectedValues={selectedFilters}
+                onChange={setSelectedFilters}
+                searchableThreshold={99}
+              />
+            </div>
           </div>
+
+          {filteredNotifications.length > 0 && (
+            <button
+              type="button"
+              disabled={bulkProcessing}
+              onClick={() => {
+                const visibleIds = filteredNotifications.map((n) => n.id);
+                const allSelected = visibleIds.every((id) => selectedIds.includes(id));
+                setSelectedIds(allSelected ? [] : visibleIds);
+              }}
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold text-[#4d301c] bg-[#fbf9f5] hover:bg-[#f3ebe1] border border-[#d6c7b2] rounded-lg transition cursor-pointer min-h-[40px] sm:min-h-0"
+            >
+              {filteredNotifications.every((n) => selectedIds.includes(n.id)) ? (
+                <CheckSquare className="w-4 h-4 text-[#8f6541]" />
+              ) : (
+                <Square className="w-4 h-4 text-[#8f6541]" />
+              )}
+              <span>
+                {filteredNotifications.every((n) => selectedIds.includes(n.id))
+                  ? 'Deselect All'
+                  : `Select All (${filteredNotifications.length})`}
+              </span>
+            </button>
+          )}
         </div>
+
+        {selectedIds.length > 0 && (
+          <div className="p-2.5 bg-[#fbf7f0] border border-[#c79e7c] rounded-lg flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+            <span className="text-xs font-bold text-[#24160c]">
+              {selectedIds.length} Selected
+            </span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={handleBulkMarkSelectedRead}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-[#24160c] hover:bg-[#382315] text-[#f3c669] rounded-md text-xs font-bold transition cursor-pointer min-h-[38px] disabled:opacity-50"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>Mark as Read</span>
+              </button>
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={handleBulkDismissSelected}
+                className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-1.5 px-3 py-2 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-md text-xs font-bold transition cursor-pointer min-h-[38px] disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Dismiss Selected</span>
+              </button>
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={() => setSelectedIds([])}
+                className="inline-flex items-center justify-center gap-1 px-3 py-2 bg-white hover:bg-stone-50 text-stone-700 border border-[#d6c7b2] rounded-md text-xs font-semibold transition cursor-pointer min-h-[38px]"
+              >
+                <X className="w-3.5 h-3.5" />
+                <span>Cancel</span>
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="relative">
           <Search className="w-4 h-4 text-[#9c826e] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -235,6 +435,22 @@ export default function NotificationsPage() {
           />
         </div>
       </div>
+
+      {feedbackBanner && (
+        <div className="p-3.5 bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs font-semibold rounded-xl flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <span>{feedbackBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setFeedbackBanner(null)}
+            className="p-1 text-emerald-700 hover:text-emerald-950 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
 
       {error && (
         <div className="p-3.5 bg-rose-50 border border-rose-300 text-rose-800 text-xs font-semibold rounded-xl flex items-center gap-2">
@@ -276,6 +492,21 @@ export default function NotificationsPage() {
                 }`}
               >
                 <div className="flex items-start gap-2.5 sm:gap-3 min-w-0 flex-1">
+                  <button
+                    type="button"
+                    aria-label={selectedIds.includes(n.id) ? 'Deselect notification' : 'Select notification'}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      toggleSelectId(n.id);
+                    }}
+                    className="mt-0.5 p-1 -ml-1 rounded text-[#8f6541] hover:bg-[#f0e8db] shrink-0 cursor-pointer min-w-[32px] min-h-[32px] flex items-center justify-center"
+                  >
+                    {selectedIds.includes(n.id) ? (
+                      <CheckSquare className="w-4 h-4 text-[#24160c]" />
+                    ) : (
+                      <Square className="w-4 h-4 text-[#9c826e]" />
+                    )}
+                  </button>
                   <div className="mt-0.5 shrink-0">
                     {isCritical ? (
                       <AlertTriangle className="w-5 h-5 text-[#6b1d2f]" />
@@ -418,6 +649,52 @@ export default function NotificationsPage() {
           })
         )}
       </div>
+      {/* Clear All Confirmation Modal */}
+      {clearConfirmOpen && (
+        <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0" onClick={() => !bulkProcessing && setClearConfirmOpen(false)} />
+          <div className="relative z-10 w-full max-w-md bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs">
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between">
+              <h3 className="text-sm font-bold">Clear All Notifications</h3>
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={() => setClearConfirmOpen(false)}
+                className="p-1 text-stone-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-2 text-[#24160c]">
+              <p className="text-sm font-medium leading-relaxed">
+                Are you sure you want to clear all notifications? They will be removed from your active notification list.
+              </p>
+              <p className="text-[11px] text-[#7d6553]">
+                Historical records remain preserved in the database for audit purposes.
+              </p>
+            </div>
+            <div className="px-5 py-3.5 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={() => setClearConfirmOpen(false)}
+                className="px-4 py-2 bg-white border border-[#d6c7b2] rounded-md font-semibold text-stone-700 cursor-pointer min-h-[38px]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={bulkProcessing}
+                onClick={handleClearAllNotifications}
+                className="px-4 py-2 bg-[#6b1d2f] hover:bg-[#82243a] text-white rounded-md font-bold inline-flex items-center gap-1.5 cursor-pointer min-h-[38px] disabled:opacity-50"
+              >
+                {bulkProcessing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{bulkProcessing ? 'Clearing...' : 'Confirm Clear All'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

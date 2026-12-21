@@ -38,6 +38,8 @@ import {
   getProjectInstallDateStr,
   isDateNotApplicableStatus,
 } from '@/lib/formatters';
+import { FieldErrors, getFieldBorderClass, scrollToFirstInvalidField } from '@/lib/form-validation';
+import { FieldErrorMessage, FormValidationSummary } from '@/components/ui/FormErrorFeedback';
 
 interface ProjectFormModalProps {
   isOpen: boolean;
@@ -156,8 +158,19 @@ export function ProjectFormModal({
   const [savingMode, setSavingMode] = useState<'NONE' | 'SAVE' | 'SAVE_AND_ADD'>('NONE');
   const submitting = savingMode !== 'NONE';
   const clientRequestIdRef = useRef<string | null>(null);
+  const modalBodyRef = useRef<HTMLDivElement | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [inlineToast, setInlineToast] = useState<string | null>(null);
+
+  const clearFieldError = (key: string) => {
+    setFieldErrors((prev) => {
+      if (!prev[key]) return prev;
+      const next = { ...prev };
+      delete next[key];
+      return next;
+    });
+  };
 
   // Load customers, users & company settings
   useEffect(() => {
@@ -589,40 +602,53 @@ export function ProjectFormModal({
 
   const isCompanyGstAvailable = companyGstin !== 'Not Available';
 
-  const validateForm = (): string | null => {
+  const FIELD_ORDER = [
+    'customerName',
+    'siteName',
+    'assignedSupervisorId',
+    'siteAddress',
+    'removalDate',
+    'totalAmount',
+    'paymentReceived',
+  ];
+
+  const validateAllFields = (): FieldErrors => {
+    const errs: FieldErrors = {};
     if (!customerName.trim()) {
-      return 'Customer Name is required.';
+      errs.customerName = 'Customer Name is required.';
     }
     if (!siteName.trim()) {
-      return 'Site Name is required.';
-    }
-    if (!siteAddress.trim()) {
-      return 'Complete Site Address is required.';
+      errs.siteName = 'Site Name is required.';
     }
     if (!assignedSupervisorId) {
-      return 'Please assign a Supervisor to this project.';
+      errs.assignedSupervisorId = 'Please assign a Supervisor to this project.';
+    }
+    if (!siteAddress.trim()) {
+      errs.siteAddress = 'Complete Site Address is required.';
     }
     if (Number(dimWidth) < 0 || Number(dimDepth) < 0 || Number(dimHeight) < 0) {
-      return 'Site Dimensions (Width, Depth, Height) cannot be negative.';
-    }
-    if (Number(totalAmountInput) < 0 || Number(paymentReceivedInput) < 0) {
-      return 'Total Amount and Payment Received cannot be negative.';
-    }
-    if (isOverpaid) {
-      return `Payment Received (${formatINR(paymentReceived, false)}) cannot exceed Total Amount (${formatINR(totalAmount, false)}).`;
+      errs.siteAddress = errs.siteAddress || 'Site Dimensions (Width, Depth, Height) cannot be negative.';
     }
     if (!isDateNotApplicableStatus(status)) {
       if (rentalMode === 'BY_MONTH' && rentalMonthsInput.trim() !== '') {
         const mNum = Number(rentalMonthsInput);
         if (isNaN(mNum) || mNum < 0) {
-          return 'Rental Duration (Months) cannot be negative.';
+          errs.removalDate = 'Rental Duration (Months) cannot be negative.';
         }
       }
       if (rentalDuration.isInvalid || (installationDate && activeRemovalDate && activeRemovalDate < installationDate)) {
-        return 'Date of Removal cannot be earlier than Date of Installation.';
+        errs.removalDate = 'Date of Removal cannot be earlier than Date of Installation.';
       }
     }
-    return null;
+    if (Number(totalAmountInput) < 0) {
+      errs.totalAmount = 'Total Amount cannot be negative.';
+    }
+    if (Number(paymentReceivedInput) < 0) {
+      errs.paymentReceived = 'Payment Received cannot be negative.';
+    } else if (isOverpaid) {
+      errs.paymentReceived = `Payment Received (${formatINR(paymentReceived, false)}) cannot exceed Total Amount (${formatINR(totalAmount, false)}).`;
+    }
+    return errs;
   };
 
   const handleSave = async (addAnother: boolean) => {
@@ -631,11 +657,15 @@ export function ProjectFormModal({
     setError(null);
     setInlineToast(null);
 
-    const validationError = validateForm();
-    if (validationError) {
-      setError(validationError);
+    const errs = validateAllFields();
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      requestAnimationFrame(() => {
+        scrollToFirstInvalidField(errs, FIELD_ORDER, modalBodyRef.current);
+      });
       return;
     }
+    setFieldErrors({});
 
     if (!clientRequestIdRef.current) {
       clientRequestIdRef.current = `proj-req-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -857,7 +887,7 @@ export function ProjectFormModal({
         </div>
 
         {/* Scrollable Form Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs">
+        <div ref={modalBodyRef} className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-5 text-xs">
           {/* Feedback Banners */}
           {inlineToast && (
             <div className="p-3 bg-emerald-50 border border-emerald-300 rounded-lg text-emerald-900 flex items-center justify-between shadow-2xs">
@@ -875,12 +905,7 @@ export function ProjectFormModal({
             </div>
           )}
 
-          {error && (
-            <div className="p-3 bg-rose-50 border border-rose-300 rounded-lg text-rose-900 flex items-center gap-2 font-medium shadow-2xs">
-              <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
+          <FormValidationSummary errors={fieldErrors} generalError={error} />
 
           {/* SECTION A: CUSTOMER & PROJECT DETAILS */}
           <section className="bg-white rounded-lg border border-[#e5dac8] p-4 sm:p-5 space-y-4 shadow-2xs">
@@ -1085,7 +1110,7 @@ export function ProjectFormModal({
               </div>
 
               {/* Customer Name */}
-              <div>
+              <div data-field="customerName">
                 <label className="block font-semibold text-[#4d301c] mb-1">
                   Customer Name <span className="text-rose-600">*</span>
                 </label>
@@ -1094,12 +1119,17 @@ export function ProjectFormModal({
                   <input
                     type="text"
                     required
+                    aria-invalid={Boolean(fieldErrors.customerName)}
                     value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
+                    onChange={(e) => {
+                      setCustomerName(e.target.value);
+                      clearFieldError('customerName');
+                    }}
                     placeholder="e.g. Rajesh Verma / Apex Infra"
-                    className="w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+                    className={`w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border rounded-md text-[#24160c] focus:bg-white focus:outline-none ${getFieldBorderClass(Boolean(fieldErrors.customerName))}`}
                   />
                 </div>
+                <FieldErrorMessage error={fieldErrors.customerName} />
               </div>
 
               {/* Contact Phone & Email */}
@@ -1137,7 +1167,7 @@ export function ProjectFormModal({
               </div>
 
               {/* Site Name */}
-              <div>
+              <div data-field="siteName">
                 <label className="block font-semibold text-[#4d301c] mb-1">
                   Site Name <span className="text-rose-600">*</span>
                 </label>
@@ -1146,24 +1176,33 @@ export function ProjectFormModal({
                   <input
                     type="text"
                     required
+                    aria-invalid={Boolean(fieldErrors.siteName)}
                     value={siteName}
-                    onChange={(e) => setSiteName(e.target.value)}
+                    onChange={(e) => {
+                      setSiteName(e.target.value);
+                      clearFieldError('siteName');
+                    }}
                     placeholder="e.g. Emerald Commercial Tower"
-                    className="w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+                    className={`w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border rounded-md text-[#24160c] focus:bg-white focus:outline-none ${getFieldBorderClass(Boolean(fieldErrors.siteName))}`}
                   />
                 </div>
+                <FieldErrorMessage error={fieldErrors.siteName} />
               </div>
 
               {/* Assign Supervisor */}
-              <div>
+              <div data-field="assignedSupervisorId">
                 <label className="block font-semibold text-[#4d301c] mb-1">
                   Assign Supervisor <span className="text-rose-600">*</span>
                 </label>
                 <select
                   required
+                  aria-invalid={Boolean(fieldErrors.assignedSupervisorId)}
                   value={assignedSupervisorId}
-                  onChange={(e) => setAssignedSupervisorId(e.target.value)}
-                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+                  onChange={(e) => {
+                    setAssignedSupervisorId(e.target.value);
+                    clearFieldError('assignedSupervisorId');
+                  }}
+                  className={`w-full px-3 py-2 bg-[#fbf9f5] border rounded-md text-[#24160c] focus:bg-white focus:outline-none ${getFieldBorderClass(Boolean(fieldErrors.assignedSupervisorId))}`}
                 >
                   <option value="">Select Supervisor...</option>
                   {supervisorOptions.map(sup => (
@@ -1172,10 +1211,11 @@ export function ProjectFormModal({
                     </option>
                   ))}
                 </select>
+                <FieldErrorMessage error={fieldErrors.assignedSupervisorId} />
               </div>
 
               {/* Complete Site Address */}
-              <div className="md:col-span-2">
+              <div className="md:col-span-2" data-field="siteAddress">
                 <label className="block font-semibold text-[#4d301c] mb-1">
                   Complete Site Address <span className="text-rose-600">*</span>
                 </label>
@@ -1184,12 +1224,17 @@ export function ProjectFormModal({
                   <textarea
                     rows={2}
                     required
+                    aria-invalid={Boolean(fieldErrors.siteAddress)}
                     value={siteAddress}
-                    onChange={(e) => setSiteAddress(e.target.value)}
+                    onChange={(e) => {
+                      setSiteAddress(e.target.value);
+                      clearFieldError('siteAddress');
+                    }}
                     placeholder="Enter complete site street, landmark, locality, and city..."
-                    className="w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+                    className={`w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border rounded-md text-[#24160c] focus:bg-white focus:outline-none ${getFieldBorderClass(Boolean(fieldErrors.siteAddress))}`}
                   />
                 </div>
+                <FieldErrorMessage error={fieldErrors.siteAddress} />
               </div>
             </div>
           </section>
@@ -1776,7 +1821,7 @@ export function ProjectFormModal({
             ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               {/* Total Amount */}
-              <div>
+              <div data-field="totalAmount">
                 <label className="block font-semibold text-[#4d301c] mb-1">
                   Total Amount (₹) <span className="text-rose-600">*</span>
                 </label>
@@ -1788,15 +1833,21 @@ export function ProjectFormModal({
                     type="number"
                     min="0"
                     step="0.01"
+                    aria-invalid={Boolean(fieldErrors.totalAmount)}
                     value={totalAmountInput}
-                    onChange={(e) => setTotalAmountInput(e.target.value)}
-                    className="w-full pl-7 pr-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+                    onChange={(e) => {
+                      setTotalAmountInput(e.target.value);
+                      clearFieldError('totalAmount');
+                      clearFieldError('paymentReceived');
+                    }}
+                    className={`w-full pl-7 pr-3 py-2 bg-[#fbf9f5] border rounded-md font-mono font-bold text-[#24160c] focus:bg-white focus:outline-none ${getFieldBorderClass(Boolean(fieldErrors.totalAmount))}`}
                   />
                 </div>
+                <FieldErrorMessage error={fieldErrors.totalAmount} />
               </div>
 
               {/* Payment Received */}
-              <div>
+              <div data-field="paymentReceived">
                 <label className="block font-semibold text-[#4d301c] mb-1">
                   Payment Received (₹)
                 </label>
@@ -1808,15 +1859,20 @@ export function ProjectFormModal({
                     type="number"
                     min="0"
                     step="0.01"
+                    aria-invalid={Boolean(fieldErrors.paymentReceived || isOverpaid)}
                     value={paymentReceivedInput}
-                    onChange={(e) => setPaymentReceivedInput(e.target.value)}
+                    onChange={(e) => {
+                      setPaymentReceivedInput(e.target.value);
+                      clearFieldError('paymentReceived');
+                    }}
                     className={`w-full pl-7 pr-3 py-2 rounded-md font-mono font-bold focus:bg-white focus:outline-none ${
-                      isOverpaid
+                      isOverpaid || fieldErrors.paymentReceived
                         ? 'bg-rose-50 border-2 border-rose-500 text-rose-900 focus:ring-1 focus:ring-rose-500'
                         : 'bg-[#fbf9f5] border border-[#d6c7b2] text-[#24160c] focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541]'
                     }`}
                   />
                 </div>
+                <FieldErrorMessage error={fieldErrors.paymentReceived} />
               </div>
 
               {/* Auto-Calculated Balance Amount */}
@@ -2110,7 +2166,7 @@ export function ProjectFormModal({
           {!isEdit && (
             <button
               type="button"
-              disabled={submitting || isOverpaid || rentalDuration.isInvalid}
+              disabled={submitting}
               onClick={() => handleSave(true)}
               className="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-[#24160c] bg-[#f4ece1] hover:bg-[#ebdcc9] border border-[#c79e7c] rounded-md transition cursor-pointer disabled:opacity-50"
             >
@@ -2125,7 +2181,7 @@ export function ProjectFormModal({
 
           <button
             type="button"
-            disabled={submitting || isOverpaid || rentalDuration.isInvalid}
+            disabled={submitting}
             onClick={() => handleSave(false)}
             className="inline-flex items-center gap-1.5 px-5 py-2 text-xs font-bold text-white bg-[#24150c] hover:bg-[#382315] border border-[#4d301c] rounded-md shadow-xs transition cursor-pointer disabled:opacity-50"
           >

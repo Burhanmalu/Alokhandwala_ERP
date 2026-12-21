@@ -35,7 +35,8 @@ import {
   Trash2
 } from 'lucide-react';
 import { Customer, Project } from '@/lib/schema';
-import { formatINR, formatDate } from '@/lib/formatters';
+import { formatINR, formatDate, classifyProjectColor } from '@/lib/formatters';
+import { scrollToFirstInvalidField } from '@/lib/form-validation';
 import { isValidGSTIN } from '@/lib/validations';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
@@ -132,6 +133,18 @@ export default function CustomersPage() {
   const [editBillingAddress, setEditBillingAddress] = useState('');
   const [isEditSubmitting, setIsEditSubmitting] = useState(false);
   const [editFormError, setEditFormError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (formError) {
+      requestAnimationFrame(() => scrollToFirstInvalidField({ formError }, ['formError']));
+    }
+  }, [formError]);
+
+  useEffect(() => {
+    if (editFormError) {
+      requestAnimationFrame(() => scrollToFirstInvalidField({ editFormError }, ['editFormError']));
+    }
+  }, [editFormError]);
 
   // Delete Customer Confirmation State
   const [customerToDelete, setCustomerToDelete] = useState<Customer | null>(null);
@@ -1255,7 +1268,7 @@ export default function CustomersPage() {
                         </div>
                         <div className="divide-y divide-[#efe5d7]">
                           {siteProjs.map((proj) => {
-                            const col = proj.projectColor || 'WHITE';
+                            const col = classifyProjectColor(proj).color;
                             const colBadge =
                               col === 'GREEN'
                                 ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
@@ -1365,7 +1378,7 @@ export default function CustomersPage() {
             </div>
 
             {formError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-md text-xs text-rose-800 flex items-center gap-2">
+              <div data-field="formError" role="alert" className="p-2.5 bg-rose-50 border border-rose-200 rounded-md text-xs text-rose-800 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>{formError}</span>
               </div>
@@ -1540,7 +1553,7 @@ export default function CustomersPage() {
             </div>
 
             {editFormError && (
-              <div className="p-2.5 bg-rose-50 border border-rose-200 rounded-md text-xs text-rose-800 flex items-center gap-2">
+              <div data-field="editFormError" role="alert" className="p-2.5 bg-rose-50 border border-rose-200 rounded-md text-xs text-rose-800 flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0" />
                 <span>{editFormError}</span>
               </div>
