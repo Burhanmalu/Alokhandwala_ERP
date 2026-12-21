@@ -145,95 +145,95 @@ export default function DashboardOverviewPage() {
         </div>
       )}
       {/* Row 1: Compact Primary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
         {/* Active Rentals */}
         <Link 
           href="/projects?status=ACTIVE_RENTAL" 
-          className="bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[116px]"
+          className="bg-white p-3 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[96px] sm:min-h-[116px] min-w-0"
         >
-          <div className="flex items-center justify-between text-[#7d6553] text-[11px] font-semibold uppercase tracking-wider">
+          <div className="flex items-center justify-between gap-1 text-[#7d6553] text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">
             <span className="truncate">Active Rentals</span>
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+            <CheckCircle2 className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-600 shrink-0" />
           </div>
-          <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#24160c] my-1 font-mono">
+          <div className="text-xl sm:text-[26px] leading-tight font-bold text-[#24160c] my-1 font-mono">
             {cards.activeRentalCount || 0}
           </div>
-          <div className="text-[11px] text-[#574830] font-medium flex items-center gap-1.5 truncate">
-            <span className="font-semibold text-emerald-700">{formatINR(cards.monthlyRentalRunRate, false)}</span>
-            <span className="text-[#9c826e]">/mo revenue</span>
+          <div className="text-[10px] sm:text-[11px] text-[#574830] font-medium flex items-center gap-1 truncate">
+            <span className="font-semibold text-emerald-700 truncate">{formatINR(cards.monthlyRentalRunRate, false)}</span>
+            <span className="text-[#9c826e] shrink-0">/mo</span>
           </div>
         </Link>
 
         {/* Awaiting Confirmation */}
         <Link 
           href="/projects?status=NOT_INSTALLED" 
-          className="bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[116px]"
+          className="bg-white p-3 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[96px] sm:min-h-[116px] min-w-0"
         >
-          <div className="flex items-center justify-between text-[#7d6553] text-[11px] font-semibold uppercase tracking-wider">
-            <span className="truncate">Awaiting Confirmation</span>
-            <FolderKanban className="w-4 h-4 text-blue-600 shrink-0" />
+          <div className="flex items-center justify-between gap-1 text-[#7d6553] text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">
+            <span className="truncate">Awaiting Confirm</span>
+            <FolderKanban className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-blue-600 shrink-0" />
           </div>
-          <div className="text-2xl sm:text-[26px] leading-tight font-bold text-[#24160c] my-1 font-mono">
+          <div className="text-xl sm:text-[26px] leading-tight font-bold text-[#24160c] my-1 font-mono">
             {cards.notInstalledCount || 0}
           </div>
-          <div className="text-[11px] text-[#7d6553] truncate">
-            Site records awaiting commercial terms
+          <div className="text-[10px] sm:text-[11px] text-[#7d6553] truncate">
+            Awaiting terms
           </div>
         </Link>
 
         {/* Buffer Period */}
         <Link 
           href="/projects?status=BUFFER_PERIOD" 
-          className="bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[116px]"
+          className="bg-white p-3 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[96px] sm:min-h-[116px] min-w-0"
         >
-          <div className="flex items-center justify-between text-[#7d6553] text-[11px] font-semibold uppercase tracking-wider">
-            <span className="truncate">Buffer Period Active</span>
-            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+          <div className="flex items-center justify-between gap-1 text-[#7d6553] text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">
+            <span className="truncate">Buffer Active</span>
+            <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-600 shrink-0" />
           </div>
-          <div className="text-2xl sm:text-[26px] leading-tight font-bold text-amber-700 my-1 font-mono">
+          <div className="text-xl sm:text-[26px] leading-tight font-bold text-amber-700 my-1 font-mono">
             {cards.bufferCount || 0}
           </div>
-          <div className="text-[11px] text-amber-800 truncate">
-            Within 2-3 day dismantling grace window
+          <div className="text-[10px] sm:text-[11px] text-amber-800 truncate">
+            Grace window
           </div>
         </Link>
 
         {/* Removal Pending */}
         <Link 
           href="/projects?status=REMOVAL_PENDING" 
-          className="bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[116px]"
+          className="bg-white p-3 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] transition shadow-2xs group flex flex-col justify-between min-h-[96px] sm:min-h-[116px] min-w-0"
         >
-          <div className="flex items-center justify-between text-[#7d6553] text-[11px] font-semibold uppercase tracking-wider">
+          <div className="flex items-center justify-between gap-1 text-[#7d6553] text-[10px] sm:text-[11px] font-semibold uppercase tracking-wider">
             <span className="truncate">Pending Removal</span>
-            <AlertCircle className="w-4 h-4 text-rose-600 shrink-0" />
+            <AlertCircle className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-rose-600 shrink-0" />
           </div>
-          <div className="text-2xl sm:text-[26px] leading-tight font-bold text-rose-700 my-1 font-mono">
+          <div className="text-xl sm:text-[26px] leading-tight font-bold text-rose-700 my-1 font-mono">
             {cards.removalCount || 0}
           </div>
-          <div className="text-[11px] text-rose-800 font-medium truncate">
-            {cards.overdueRemovalsCount > 0 ? `${cards.overdueRemovalsCount} overdue removals` : 'All removals scheduled'}
+          <div className="text-[10px] sm:text-[11px] text-rose-800 font-medium truncate">
+            {cards.overdueRemovalsCount > 0 ? `${cards.overdueRemovalsCount} overdue` : 'Scheduled'}
           </div>
         </Link>
       </div>
 
       {/* Row 2: Compact Financial Summary Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
         {/* 1. TOTAL AMOUNT */}
         <button
           type="button"
           onClick={() => openFinancialModal('TOTAL_AMOUNT')}
-          className="text-left bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] hover:shadow-xs transition duration-150 cursor-pointer group flex flex-col justify-between min-h-[106px]"
+          className="text-left bg-white p-3 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-[#8c5e39] hover:shadow-xs transition duration-150 cursor-pointer group flex flex-col justify-between min-h-[92px] sm:min-h-[106px] min-w-0"
           title="Click to view all projects and their total agreed amounts"
         >
-          <div className="flex items-center justify-between text-[11px] text-[#7d6553] uppercase font-semibold tracking-wider group-hover:text-[#24160c]">
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-[#7d6553] uppercase font-semibold tracking-wider group-hover:text-[#24160c]">
             <span className="truncate">TOTAL AMOUNT</span>
-            <ArrowUpRight className="w-4 h-4 text-[#9c826e] group-hover:text-[#8c5e39] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+            <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9c826e] group-hover:text-[#8c5e39] transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl leading-tight font-bold text-[#24160c] font-mono my-1 truncate">
+          <div className="text-base sm:text-2xl leading-tight font-bold text-[#24160c] font-mono my-1 truncate">
             {formatINR(cards.totalProjectAmount || 0, false)}
           </div>
-          <div className="text-[11px] text-[#8c7360] truncate">
-            Across all {financialProjects.length} {financialProjects.length === 1 ? 'project' : 'projects'}
+          <div className="text-[10px] sm:text-[11px] text-[#8c7360] truncate">
+            {financialProjects.length} {financialProjects.length === 1 ? 'project' : 'projects'}
           </div>
         </button>
 
@@ -241,18 +241,18 @@ export default function DashboardOverviewPage() {
         <button
           type="button"
           onClick={() => openFinancialModal('TOTAL_RECEIVED')}
-          className="text-left bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-emerald-600 hover:shadow-xs transition duration-150 cursor-pointer group flex flex-col justify-between min-h-[106px]"
+          className="text-left bg-white p-3 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-emerald-600 hover:shadow-xs transition duration-150 cursor-pointer group flex flex-col justify-between min-h-[92px] sm:min-h-[106px] min-w-0"
           title="Click to view projects with payments received"
         >
-          <div className="flex items-center justify-between text-[11px] text-[#7d6553] uppercase font-semibold tracking-wider group-hover:text-emerald-800">
-            <span className="truncate">TOTAL AMOUNT RECEIVED</span>
-            <ArrowUpRight className="w-4 h-4 text-[#9c826e] group-hover:text-emerald-600 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-[#7d6553] uppercase font-semibold tracking-wider group-hover:text-emerald-800">
+            <span className="truncate">RECEIVED</span>
+            <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9c826e] group-hover:text-emerald-600 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl leading-tight font-bold text-emerald-700 font-mono my-1 truncate">
+          <div className="text-base sm:text-2xl leading-tight font-bold text-emerald-700 font-mono my-1 truncate">
             {formatINR(cards.totalProjectReceived || 0, false)}
           </div>
-          <div className="text-[11px] text-[#8c7360] truncate">
-            {financialProjects.filter(p => p.totalPaymentReceived > 0).length} {financialProjects.filter(p => p.totalPaymentReceived > 0).length === 1 ? 'project' : 'projects'} with payments
+          <div className="text-[10px] sm:text-[11px] text-[#8c7360] truncate">
+            {financialProjects.filter(p => p.totalPaymentReceived > 0).length} paid
           </div>
         </button>
 
@@ -260,17 +260,17 @@ export default function DashboardOverviewPage() {
         <button
           type="button"
           onClick={() => openFinancialModal('TOTAL_OVERDUE')}
-          className="text-left bg-white px-4 py-3.5 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-amber-600 hover:shadow-xs transition duration-150 cursor-pointer group flex flex-col justify-between min-h-[106px]"
+          className="col-span-2 md:col-span-1 text-left bg-white p-3 sm:px-5 sm:py-4 rounded-xl border border-[#e8decb] hover:border-amber-600 hover:shadow-xs transition duration-150 cursor-pointer group flex flex-col justify-between min-h-[92px] sm:min-h-[106px] min-w-0"
           title="Click to view projects with outstanding balance"
         >
-          <div className="flex items-center justify-between text-[11px] text-[#7d6553] uppercase font-semibold tracking-wider group-hover:text-amber-900">
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] text-[#7d6553] uppercase font-semibold tracking-wider group-hover:text-amber-900">
             <span className="truncate">TOTAL OVERDUE AMOUNT</span>
-            <ArrowUpRight className="w-4 h-4 text-[#9c826e] group-hover:text-amber-700 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
+            <ArrowUpRight className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-[#9c826e] group-hover:text-amber-700 transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 shrink-0" />
           </div>
-          <div className="text-xl sm:text-2xl leading-tight font-bold text-amber-800 font-mono my-1 truncate">
+          <div className="text-lg sm:text-2xl leading-tight font-bold text-amber-800 font-mono my-1 truncate">
             {formatINR(cards.totalProjectOverdue || 0, false)}
           </div>
-          <div className="text-[11px] text-[#8c7360] truncate">
+          <div className="text-[10px] sm:text-[11px] text-[#8c7360] truncate">
             {financialProjects.filter(p => p.balanceAmount > 0).length} {financialProjects.filter(p => p.balanceAmount > 0).length === 1 ? 'project' : 'projects'} with balance due
           </div>
         </button>
@@ -280,29 +280,29 @@ export default function DashboardOverviewPage() {
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {/* Project Financial Overview Chart */}
         <div className="bg-white rounded-xl border border-[#e8decb] shadow-2xs overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-[#ebdcc9] bg-[#fdfcf9] flex items-center justify-between">
-            <div>
-              <h2 className="text-xs font-bold text-[#24160c] uppercase tracking-wider">
+          <div className="px-4 py-2.5 border-b border-[#ebdcc9] bg-[#fdfcf9] flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xs font-bold text-[#24160c] uppercase tracking-wider truncate">
                 Project Financial Overview
               </h2>
             </div>
             <Link 
               href="/projects" 
-              className="text-xs font-medium text-[#6e482f] hover:text-[#24160c] flex items-center gap-1"
+              className="text-xs font-medium text-[#6e482f] hover:text-[#24160c] flex items-center gap-1 shrink-0"
             >
               <span>Projects</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
             </Link>
           </div>
-          <div className="px-3 py-2.5 h-[240px]">
+          <div className="px-2 sm:px-3 py-2.5 h-[230px] sm:h-[240px]">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
                 data={[
-                  { name: 'Total Agreed Amount', amount: cards.totalProjectAmount || 0, fill: '#24160c' },
-                  { name: 'Total Amount Received', amount: cards.totalProjectReceived || 0, fill: '#047857' },
-                  { name: 'Total Overdue Amount', amount: cards.totalProjectOverdue || 0, fill: '#b45309' },
+                  { name: 'Agreed', amount: cards.totalProjectAmount || 0, fill: '#24160c' },
+                  { name: 'Received', amount: cards.totalProjectReceived || 0, fill: '#047857' },
+                  { name: 'Overdue', amount: cards.totalProjectOverdue || 0, fill: '#b45309' },
                 ]}
-                margin={{ top: 20, right: 12, left: 4, bottom: 4 }}
+                margin={{ top: 22, right: 10, left: 0, bottom: 4 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#f2eadf" vertical={false} />
                 <XAxis
@@ -312,14 +312,14 @@ export default function DashboardOverviewPage() {
                 />
                 <YAxis
                   tick={{ fontSize: 10, fill: '#7d6553' }}
-                  width={64}
+                  width={62}
                   tickFormatter={(val: number) => formatINR(val, false)}
                 />
                 <Tooltip
                   contentStyle={{ backgroundColor: '#ffffff', borderColor: '#d8c8b4', borderRadius: '6px', fontSize: '11px' }}
                   formatter={(val: any) => [formatINR(Number(val) || 0, false), 'Amount']}
                 />
-                <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={64}>
+                <Bar dataKey="amount" radius={[4, 4, 0, 0]} maxBarSize={56}>
                   <Cell fill="#24160c" />
                   <Cell fill="#047857" />
                   <Cell fill="#b45309" />
@@ -327,7 +327,7 @@ export default function DashboardOverviewPage() {
                     dataKey="amount"
                     position="top"
                     formatter={(val: any) => formatINR(Number(val) || 0, false)}
-                    style={{ fontSize: '11px', fontWeight: 700, fill: '#24160c' }}
+                    style={{ fontSize: '10px', fontWeight: 700, fill: '#24160c' }}
                   />
                 </Bar>
               </BarChart>
@@ -337,15 +337,15 @@ export default function DashboardOverviewPage() {
 
         {/* Status Distribution Chart */}
         <div className="bg-white rounded-xl border border-[#e8decb] shadow-2xs overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-[#ebdcc9] bg-[#fdfcf9] flex items-center justify-between">
-            <div>
-              <h2 className="text-xs font-bold text-[#24160c] uppercase tracking-wider">
+          <div className="px-4 py-2.5 border-b border-[#ebdcc9] bg-[#fdfcf9] flex items-center justify-between gap-2">
+            <div className="min-w-0">
+              <h2 className="text-xs font-bold text-[#24160c] uppercase tracking-wider truncate">
                 Projects by Operational Status
               </h2>
             </div>
             <Link 
               href="/projects" 
-              className="text-xs font-medium text-[#6e482f] hover:text-[#24160c] flex items-center gap-1"
+              className="text-xs font-medium text-[#6e482f] hover:text-[#24160c] flex items-center gap-1 shrink-0"
             >
               <span>Projects</span>
               <ArrowUpRight className="w-3.5 h-3.5" />
