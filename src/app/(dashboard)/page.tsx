@@ -216,7 +216,78 @@ export default function DashboardOverviewPage() {
         </Link>
       </div>
 
-      {/* Row 2: Compact Financial Summary Cards */}
+      {/* Row 2: Project Colour Classification Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-4">
+        <Link
+          href="/projects?colour=GREEN"
+          className="bg-emerald-50/80 p-3 sm:px-4 sm:py-3.5 rounded-xl border border-emerald-200 hover:border-emerald-500 transition shadow-2xs flex flex-col justify-between min-h-[88px] min-w-0"
+        >
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-emerald-900">
+            <span className="flex items-center gap-1.5 truncate">
+              <span className="w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
+              <span className="truncate">Green – Completed</span>
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold font-mono text-emerald-900 my-1">
+            {cards.colorCounts?.GREEN ?? 0}
+          </div>
+          <div className="text-[10px] sm:text-[11px] text-emerald-800 truncate">Removed &amp; paid in full</div>
+        </Link>
+
+        <Link
+          href="/projects?colour=BLUE"
+          className="bg-sky-50/80 p-3 sm:px-4 sm:py-3.5 rounded-xl border border-sky-200 hover:border-sky-500 transition shadow-2xs flex flex-col justify-between min-h-[88px] min-w-0"
+        >
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-sky-900">
+            <span className="flex items-center gap-1.5 truncate">
+              <span className="w-2 h-2 rounded-full bg-sky-500 shrink-0" />
+              <span className="truncate">Blue – Removal / Due</span>
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-sky-700 shrink-0" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold font-mono text-sky-900 my-1">
+            {cards.colorCounts?.BLUE ?? 0}
+          </div>
+          <div className="text-[10px] sm:text-[11px] text-sky-800 truncate">Removal pending / balance due</div>
+        </Link>
+
+        <Link
+          href="/projects?colour=RED"
+          className="bg-rose-50/80 p-3 sm:px-4 sm:py-3.5 rounded-xl border border-rose-200 hover:border-rose-500 transition shadow-2xs flex flex-col justify-between min-h-[88px] min-w-0"
+        >
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-rose-900">
+            <span className="flex items-center gap-1.5 truncate">
+              <span className="w-2 h-2 rounded-full bg-rose-600 shrink-0" />
+              <span className="truncate">Red – Attention</span>
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-rose-700 shrink-0" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold font-mono text-rose-900 my-1">
+            {cards.colorCounts?.RED ?? 0}
+          </div>
+          <div className="text-[10px] sm:text-[11px] text-rose-800 truncate">Missing material / default</div>
+        </Link>
+
+        <Link
+          href="/projects?colour=WHITE"
+          className="bg-white p-3 sm:px-4 sm:py-3.5 rounded-xl border border-[#d6c7b2] hover:border-[#8c5e39] transition shadow-2xs flex flex-col justify-between min-h-[88px] min-w-0"
+        >
+          <div className="flex items-center justify-between gap-1 text-[10px] sm:text-[11px] font-bold uppercase tracking-wider text-[#24160c]">
+            <span className="flex items-center gap-1.5 truncate">
+              <span className="w-2 h-2 rounded-full bg-stone-400 shrink-0" />
+              <span className="truncate">White – Working</span>
+            </span>
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#8c5e39] shrink-0" />
+          </div>
+          <div className="text-xl sm:text-2xl font-bold font-mono text-[#24160c] my-1">
+            {cards.colorCounts?.WHITE ?? 0}
+          </div>
+          <div className="text-[10px] sm:text-[11px] text-[#7d6553] truncate">Active &amp; extended rentals</div>
+        </Link>
+      </div>
+
+      {/* Row 3: Compact Financial Summary Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 gap-2.5 sm:gap-4">
         {/* 1. TOTAL AMOUNT */}
         <button

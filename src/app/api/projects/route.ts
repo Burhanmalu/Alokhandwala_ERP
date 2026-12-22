@@ -3,7 +3,11 @@ import { dbStore } from '@/lib/db/store';
 import { classifyDbError } from '@/lib/db/postgres';
 import { ProjectService } from '@/lib/services/project-service';
 import { siteInspectionSchema, addProjectSchema } from '@/lib/validations';
-import { isEligibleActiveProjectStatus } from '@/lib/formatters';
+import {
+  classifyProjectColor,
+  computeProjectFinancialSummary,
+  isEligibleActiveProjectStatus,
+} from '@/lib/formatters';
 import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 
 export const dynamic = 'force-dynamic';
@@ -14,6 +18,11 @@ export async function GET(req: NextRequest) {
     await dbStore.ensureSynced(false, ['projects']);
     const { searchParams } = new URL(req.url);
     const statuses = parseMultiParam(searchParams, 'status');
+    const colours = [
+      ...parseMultiParam(searchParams, 'colour'),
+      ...parseMultiParam(searchParams, 'color'),
+    ].map((c) => c.toUpperCase());
+    const balanceParam = (searchParams.get('balance') || '').toUpperCase();
     const customerIds = parseMultiParam(searchParams, 'customerId');
     const supervisorIds = parseMultiParam(searchParams, 'supervisorId');
     const eligibleForChallan = searchParams.get('eligibleForChallan') === 'true';
@@ -39,6 +48,18 @@ export async function GET(req: NextRequest) {
     }
     if (customerIds.length > 0) {
       projects = projects.filter(p => matchesMultiFilter(customerIds, p.customerId));
+    }
+    if (colours.length > 0) {
+      projects = projects.filter((p) => {
+        if (p.status === 'CANCELLED') return false;
+        const cls = classifyProjectColor(p);
+        return !cls.isPreInstallation && colours.includes(cls.color);
+      });
+    }
+    if (balanceParam === 'OUTSTANDING') {
+      projects = projects.filter((p) => computeProjectFinancialSummary(p).totalBalance > 0);
+    } else if (balanceParam === 'ZERO') {
+      projects = projects.filter((p) => computeProjectFinancialSummary(p).totalBalance <= 0);
     }
     if (supervisorIds.length > 0) {
       projects = projects.filter(p => matchesMultiFilter(supervisorIds, p.assignedSupervisorId));

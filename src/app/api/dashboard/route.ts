@@ -1,7 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore, DatabaseState } from '@/lib/db/store';
 import { classifyDbError } from '@/lib/db/postgres';
-import { getEffectiveRemovalDate, getRemainingDaysInfo, isReceivableEligibleProjectStatus } from '@/lib/formatters';
+import {
+  classifyProjectColor,
+  computeProjectFinancialSummary,
+  getEffectiveRemovalDate,
+  getRemainingDaysInfo,
+  isReceivableEligibleProjectStatus,
+} from '@/lib/formatters';
 
 export const dynamic = 'force-dynamic';
 
@@ -67,14 +73,25 @@ export async function GET(req: NextRequest) {
     const missingQty = materials.reduce((sum, m) => sum + m.missingQty, 0);
     const lowStockCount = materials.filter(m => (m.usableWarehouseQty - m.reservedQty) <= m.minimumStockThreshold).length;
 
+    // Project Colour Counts (using central classifyProjectColor)
+    const colorCounts = { GREEN: 0, BLUE: 0, RED: 0, WHITE: 0 };
+    for (const p of projects) {
+      if (p.status === 'CANCELLED') continue;
+      const cls = classifyProjectColor(p);
+      if (!cls.isPreInstallation) {
+        colorCounts[cls.color] += 1;
+      }
+    }
+
     // Financial metrics (Single Source of Truth from receivable-eligible project statuses)
     // Only include Confirmed, Scheduled, Active Rental / Installed, and Removal Pending projects
     const financialProjects = projects
       .filter((p) => isReceivableEligibleProjectStatus(p.status))
       .map((p) => {
-      const totalAgreedPrice = Math.round(Number(p.totalAmount ?? p.agreedProjectPrice ?? p.quotationAmount ?? 0) * 100) / 100;
-      const totalPaymentReceived = Math.round(Number(p.paymentReceived ?? p.advancePaidAmount ?? 0) * 100) / 100;
-      const balanceAmount = Math.round((totalAgreedPrice - totalPaymentReceived) * 100) / 100;
+      const fin = computeProjectFinancialSummary(p);
+      const totalAgreedPrice = fin.totalAgreedAmount;
+      const totalPaymentReceived = fin.totalReceived;
+      const balanceAmount = fin.totalBalance;
       return {
         id: p.id,
         projectCode: p.projectCode,
@@ -169,6 +186,7 @@ export async function GET(req: NextRequest) {
           totalProjectAmount,
           totalProjectReceived,
           totalProjectOverdue,
+          colorCounts,
         },
         financialProjects,
         charts: {

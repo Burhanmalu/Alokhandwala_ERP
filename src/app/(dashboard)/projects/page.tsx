@@ -191,6 +191,17 @@ function ProjectsListContent() {
   const initialStatus = searchParams.get('status') || 'ALL';
   const initialSearch = searchParams.get('search') || '';
   const initialCustomerId = searchParams.get('customerId') || '';
+  const initialColorParam = searchParams.get('colour') || searchParams.get('color') || '';
+  const initialBalanceParam = searchParams.get('balance') || '';
+
+  const parseColorsFromParam = (raw: string): ProjectColor[] => {
+    if (!raw) return [];
+    const valid = new Set<ProjectColor>(['GREEN', 'BLUE', 'RED', 'WHITE']);
+    return raw
+      .split(',')
+      .map((c) => c.trim().toUpperCase() as ProjectColor)
+      .filter((c) => valid.has(c));
+  };
 
   const { can, currentUser } = useAuth();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -204,8 +215,52 @@ function ProjectsListContent() {
   const [customerFilters, setCustomerFilters] = useState<string[]>([]);
   const [siteFilters, setSiteFilters] = useState<string[]>([]);
   const [supervisorFilters, setSupervisorFilters] = useState<string[]>([]);
-  const [colorFilters, setColorFilters] = useState<ProjectColor[]>([]);
-  const [balanceFilter, setBalanceFilter] = useState<'ALL' | 'OUTSTANDING' | 'ZERO'>('ALL');
+  const [colorFilters, setColorFilters] = useState<ProjectColor[]>(() =>
+    parseColorsFromParam(initialColorParam)
+  );
+  const [balanceFilter, setBalanceFilter] = useState<'ALL' | 'OUTSTANDING' | 'ZERO'>(() =>
+    initialBalanceParam.toUpperCase() === 'OUTSTANDING'
+      ? 'OUTSTANDING'
+      : initialBalanceParam.toUpperCase() === 'ZERO'
+      ? 'ZERO'
+      : 'ALL'
+  );
+
+  // Sync URL query params (Dashboard card navigation, direct URLs, browser Back/Forward)
+  useEffect(() => {
+    const stParam = searchParams.get('status') || '';
+    const colParam = searchParams.get('colour') || searchParams.get('color') || '';
+    const balParam = (searchParams.get('balance') || '').toUpperCase();
+    const qParam = searchParams.get('search') || '';
+
+    const nextColors = parseColorsFromParam(colParam);
+    setColorFilters(nextColors);
+
+    if (stParam === 'CANCELLED') {
+      setCurrentTab('CANCELLED');
+      setStatusFilters([]);
+    } else {
+      setCurrentTab('ALL');
+      // If a colour filter is explicitly specified in the URL, do not apply an unrelated status filter
+      if (nextColors.length > 0 && !stParam) {
+        setStatusFilters([]);
+      } else if (stParam && stParam !== 'ALL') {
+        setStatusFilters(stParam.split(',').map((s) => s.trim()).filter(Boolean));
+      } else {
+        setStatusFilters([]);
+      }
+    }
+
+    if (balParam === 'OUTSTANDING' || balParam === 'ZERO') {
+      setBalanceFilter(balParam);
+    } else {
+      setBalanceFilter('ALL');
+    }
+
+    if (qParam) {
+      setSearchQuery(qParam);
+    }
+  }, [searchParams]);
   const [installDateFilter, setInstallDateFilter] = useState('');
   const [sortBy, setSortBy] = useState<string>('RECENT');
   const [advancedFiltersOpen, setAdvancedFiltersOpen] = useState(false);
@@ -706,6 +761,7 @@ function ProjectsListContent() {
     setSortBy('RECENT');
     setActiveCurrentPage(1);
     setCancelledCurrentPage(1);
+    router.replace('/projects', { scroll: false });
   };
 
   const advancedFilterCount =
@@ -835,17 +891,10 @@ function ProjectsListContent() {
     const active = projects.filter(p => p.status !== 'CANCELLED');
     const counts: Record<ProjectColor, number> = { GREEN: 0, BLUE: 0, RED: 0, WHITE: 0 };
     active.forEach(p => {
-      const fin = getProjectFinancials(p);
-      const dis = getProjectDismantleSummary(p);
-      const disDone =
-        dis.totalUnits > 0
-          ? dis.allDismantled
-          : p.dismantleStatus === 'COMPLETED' ||
-            p.status === 'CLOSED' ||
-            p.status === 'RETURNED_RECONCILIATION' ||
-            Boolean(p.actualDismantlingDate);
-      const c = getEffectiveProjectColor(p, fin.balance, disDone);
-      counts[c] += 1;
+      const cls = classifyProjectColor(p);
+      if (!cls.isPreInstallation) {
+        counts[cls.color] += 1;
+      }
     });
     return counts;
   }, [projects]);
@@ -1145,7 +1194,14 @@ function ProjectsListContent() {
           <div className="flex items-center gap-1.5 overflow-x-auto sm:flex-wrap pt-2.5 pb-1 border-t border-[#f0e8db] -mx-0.5 px-0.5">
             <button
               type="button"
-              onClick={() => setColorFilters([])}
+              onClick={() => {
+                setColorFilters([]);
+                const params = new URLSearchParams(searchParams.toString());
+                params.delete('colour');
+                params.delete('color');
+                const qs = params.toString();
+                router.replace(qs ? `/projects?${qs}` : '/projects', { scroll: false });
+              }}
               className={`shrink-0 whitespace-nowrap px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${
                 colorFilters.length === 0
                   ? 'bg-[#24160c] text-[#faf6ee] border-[#24160c]'
@@ -1161,11 +1217,33 @@ function ProjectsListContent() {
                 <button
                   key={col}
                   type="button"
-                  onClick={() =>
-                    setColorFilters((prev) =>
-                      prev.includes(col) ? prev.filter((c) => c !== col) : [...prev, col]
-                    )
-                  }
+                  onClick={() => {
+                    const nextColors = colorFilters.includes(col)
+                      ? colorFilters.filter((c) => c !== col)
+                      : [...colorFilters, col];
+                    setColorFilters(nextColors);
+                    // Clear incompatible ACTIVE_RENTAL status filter when selecting GREEN or BLUE
+                    const nextStatusFilters =
+                      (col === 'GREEN' || col === 'BLUE') &&
+                      statusFilters.includes('ACTIVE_RENTAL')
+                        ? []
+                        : statusFilters;
+                    if (nextStatusFilters !== statusFilters) {
+                      setStatusFilters([]);
+                    }
+                    const params = new URLSearchParams(searchParams.toString());
+                    params.delete('color');
+                    if (nextColors.length > 0) {
+                      params.set('colour', nextColors.join(','));
+                    } else {
+                      params.delete('colour');
+                    }
+                    if (nextStatusFilters.length === 0) {
+                      params.delete('status');
+                    }
+                    const qs = params.toString();
+                    router.replace(qs ? `/projects?${qs}` : '/projects', { scroll: false });
+                  }}
                   className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${
                     isSelected ? meta.pillActive : meta.pillInactive
                   }`}
