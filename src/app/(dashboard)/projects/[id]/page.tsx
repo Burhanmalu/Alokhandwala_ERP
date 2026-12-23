@@ -196,6 +196,24 @@ export default function ProjectWorkspacePage({
   const [paymentReceivedByInput, setPaymentReceivedByInput] = useState<string>('');
   const [selectedPaymentDetail, setSelectedPaymentDetail] = useState<any | null>(null);
   const [submittingPayment, setSubmittingPayment] = useState(false);
+
+  // Money Given To / Outgoing Payment Modal States
+  const [outgoingModalOpen, setOutgoingModalOpen] = useState(false);
+  const [outgoingRecipientInput, setOutgoingRecipientInput] = useState('');
+  const [outgoingAmountInput, setOutgoingAmountInput] = useState('');
+  const [outgoingDateInput, setOutgoingDateInput] = useState('');
+  const [outgoingModeInput, setOutgoingModeInput] = useState<'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER'>('CASH');
+  const [outgoingRefInput, setOutgoingRefInput] = useState('');
+  const [outgoingPurposeInput, setOutgoingPurposeInput] = useState('');
+  const [outgoingGivenByInput, setOutgoingGivenByInput] = useState('');
+  const [outgoingAttachmentUrl, setOutgoingAttachmentUrl] = useState('');
+  const [outgoingAttachmentName, setOutgoingAttachmentName] = useState('');
+  const [uploadingOutgoingFile, setUploadingOutgoingFile] = useState(false);
+  const [outgoingError, setOutgoingError] = useState<string | null>(null);
+  const [submittingOutgoing, setSubmittingOutgoing] = useState(false);
+  const [voidingOutgoingId, setVoidingOutgoingId] = useState<string | null>(null);
+  const [selectedOutgoingDetail, setSelectedOutgoingDetail] = useState<any | null>(null);
+  const outgoingClientReqIdRef = React.useRef<string>('');
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
   const paymentClientReqIdRef = React.useRef<string>('');
@@ -217,6 +235,12 @@ export default function ProjectWorkspacePage({
       requestAnimationFrame(() => scrollToFirstInvalidField({ paymentError }, ['paymentError']));
     }
   }, [paymentError]);
+
+  useEffect(() => {
+    if (outgoingError) {
+      requestAnimationFrame(() => scrollToFirstInvalidField({ outgoingError }, ['outgoingError']));
+    }
+  }, [outgoingError]);
 
   // Undo / Reopen Closed Project Modal States
   const [reopenModalOpen, setReopenModalOpen] = useState(false);
@@ -657,6 +681,137 @@ export default function ProjectWorkspacePage({
       alert(err?.message || 'Failed to reverse payment.');
     } finally {
       setReversingPaymentId(null);
+    }
+  };
+
+  const handleOpenOutgoingModal = () => {
+    setOutgoingRecipientInput('');
+    setOutgoingAmountInput('');
+    setOutgoingDateInput(toDateOnlyString(new Date()));
+    setOutgoingModeInput('CASH');
+    setOutgoingRefInput('');
+    setOutgoingPurposeInput('');
+    setOutgoingGivenByInput(currentUser?.fullName || 'Admin');
+    setOutgoingAttachmentUrl('');
+    setOutgoingAttachmentName('');
+    setOutgoingError(null);
+    outgoingClientReqIdRef.current = `out-req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    setOutgoingModalOpen(true);
+  };
+
+  const handleOutgoingAttachmentUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingOutgoingFile(true);
+    setOutgoingError(null);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await fetch('/api/upload', { method: 'POST', body: formData });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to upload attachment.');
+      }
+      setOutgoingAttachmentUrl(json.url);
+      setOutgoingAttachmentName(json.fileName || file.name);
+    } catch (err: any) {
+      setOutgoingError(err?.message || 'Failed to upload attachment.');
+    } finally {
+      setUploadingOutgoingFile(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmitOutgoing = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!project || submittingOutgoing) return;
+    setOutgoingError(null);
+
+    const recipient = outgoingRecipientInput.trim();
+    const amt = Number(outgoingAmountInput);
+    const purpose = outgoingPurposeInput.trim();
+
+    if (!recipient) {
+      setOutgoingError('Given To / Recipient Name is required.');
+      return;
+    }
+    if (isNaN(amt) || amt <= 0) {
+      setOutgoingError('Amount must be greater than ₹0.');
+      return;
+    }
+    if (!outgoingDateInput) {
+      setOutgoingError('Payment Date is required.');
+      return;
+    }
+    if (!purpose) {
+      setOutgoingError('Purpose / Remarks is required.');
+      return;
+    }
+
+    setSubmittingOutgoing(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/outgoing-payments`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          recipientName: recipient,
+          amount: amt,
+          paymentDate: outgoingDateInput,
+          paymentMode: outgoingModeInput,
+          transactionReference: outgoingRefInput.trim() || undefined,
+          purpose,
+          attachmentUrl: outgoingAttachmentUrl || undefined,
+          attachmentName: outgoingAttachmentName || undefined,
+          givenById: currentUser?.id || 'usr-admin-01',
+          givenByName: outgoingGivenByInput.trim() || currentUser?.fullName || 'Admin',
+          clientRequestId:
+            outgoingClientReqIdRef.current ||
+            `out-req-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to record outgoing payment.');
+      }
+      setProject((prev: any) => ({ ...prev, ...json.data }));
+      setOutgoingModalOpen(false);
+      setRentalBanner({
+        type: 'success',
+        text: `Outgoing payment of ${formatINR(amt, amt % 1 !== 0)} to ${recipient} recorded.`,
+      });
+    } catch (err: any) {
+      setOutgoingError(err?.message || 'Failed to record outgoing payment.');
+    } finally {
+      setSubmittingOutgoing(false);
+    }
+  };
+
+  const handleVoidOutgoing = async (outgoingPaymentId: string) => {
+    if (!project || voidingOutgoingId) return;
+    const reason = window.prompt('Enter reason for voiding this outgoing payment:', 'Incorrect entry');
+    if (!reason || !reason.trim()) return;
+
+    setVoidingOutgoingId(outgoingPaymentId);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/outgoing-payments`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          outgoingPaymentId,
+          voidReason: reason.trim(),
+          actorId: currentUser?.id || 'usr-admin-01',
+          actorName: currentUser?.fullName || 'Admin',
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to void outgoing payment.');
+      }
+      setProject((prev: any) => ({ ...prev, ...json.data }));
+    } catch (err: any) {
+      setRentalBanner({ type: 'error', text: err?.message || 'Unable to void outgoing payment.' });
+    } finally {
+      setVoidingOutgoingId(null);
     }
   };
 
@@ -1622,8 +1777,64 @@ export default function ProjectWorkspacePage({
             const fin = computeProjectFinancialSummary(project);
             const scaffoldingItems = project.scaffoldingItems || [];
             const payments = project.scaffoldingPayments || [];
+            const outgoingPayments = project.outgoingPayments || [];
+            const totalMoneyGiven = outgoingPayments
+              .filter((op: any) => !op.isVoided)
+              .reduce((sum: number, op: any) => sum + (Number(op.amount) || 0), 0);
             return (
               <div className="md:col-span-2 xl:col-span-3 space-y-5 mt-2">
+                {scaffoldingItems.length > 0 && (
+                  <div className="bg-white p-5 rounded-lg border border-[#e8decb] shadow-2xs space-y-3">
+                    <div className="flex items-center justify-between border-b border-[#f0e8db] pb-2.5">
+                      <div>
+                        <h3 className="text-xs font-bold text-[#24160c] uppercase tracking-wider">
+                          Scaffolding Details (Individual Dimensions)
+                        </h3>
+                        <p className="text-[11px] text-stone-500 mt-0.5">
+                          Unit-wise dimensions for {scaffoldingItems.length} scaffolding unit(s)
+                        </p>
+                      </div>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="w-full text-left text-xs border-collapse">
+                        <thead className="bg-[#fbf9f5] text-[10px] font-bold uppercase tracking-wider text-stone-500 border-b border-[#e8decb]">
+                          <tr>
+                            <th className="px-3 py-2">Unit</th>
+                            <th className="px-3 py-2 text-right">Width</th>
+                            <th className="px-3 py-2 text-right">Depth</th>
+                            <th className="px-3 py-2 text-right">Height</th>
+                          </tr>
+                        </thead>
+                        <tbody className="divide-y divide-[#f0e8db] font-mono">
+                          {scaffoldingItems.map((it: any, idx: number) => {
+                            const hasDims =
+                              it.width !== undefined ||
+                              it.depth !== undefined ||
+                              it.height !== undefined;
+                            const uSuffix = it.unit === 'METERS' ? 'm' : 'ft';
+                            return (
+                              <tr key={it.id || idx} className="hover:bg-[#fcfbf9]">
+                                <td className="px-3 py-2 font-sans font-semibold text-[#24160c]">
+                                  {it.label || `Scaffolding ${idx + 1}`}
+                                </td>
+                                <td className="px-3 py-2 text-right text-stone-700">
+                                  {hasDims && it.width !== undefined ? `${it.width} ${uSuffix}` : <span className="text-stone-400 font-sans">Not Available</span>}
+                                </td>
+                                <td className="px-3 py-2 text-right text-stone-700">
+                                  {hasDims && it.depth !== undefined ? `${it.depth} ${uSuffix}` : <span className="text-stone-400 font-sans">Not Available</span>}
+                                </td>
+                                <td className="px-3 py-2 text-right text-stone-700">
+                                  {hasDims && it.height !== undefined ? `${it.height} ${uSuffix}` : <span className="text-stone-400 font-sans">Not Available</span>}
+                                </td>
+                              </tr>
+                            );
+                          })}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                )}
+
                 {scaffoldingItems.length > 0 && (
                   <div className="bg-white p-5 rounded-lg border border-[#e8decb] shadow-2xs space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e8db] pb-3">
@@ -1992,6 +2203,189 @@ export default function ProjectWorkspacePage({
                                   </td>
                                 </tr>
                               ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </>
+                  )}
+                </div>
+
+                {/* MONEY GIVEN TO / OUTGOING PAYMENTS */}
+                <div className="bg-white p-5 rounded-lg border border-[#e8decb] shadow-2xs space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f0e8db] pb-3">
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <h3 className="text-xs font-bold text-[#24160c] uppercase tracking-wider">
+                          Money Given To / Outgoing Payments
+                        </h3>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-[#fbf7f0] text-[#714f36] border border-[#e5dac8]">
+                          {outgoingPayments.length} {outgoingPayments.length === 1 ? 'entry' : 'entries'}
+                        </span>
+                      </div>
+                      <p className="text-[11px] text-stone-500 mt-0.5">
+                        Separate from customer receipts — tracks money paid to staff, contractors, or suppliers.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleOpenOutgoingModal}
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md text-xs font-bold shadow-xs transition cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>Add Money Given</span>
+                    </button>
+                  </div>
+
+                  {/* Outgoing Summary Card */}
+                  <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 text-xs">
+                    <div className="p-3 bg-[#fbf9f5] border border-[#e8decb] rounded-md">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-stone-500">Total Agreed Amount</div>
+                      <div className="font-mono font-bold text-sm text-[#24160c] mt-0.5">
+                        {formatINR(fin.totalAgreedAmount, fin.totalAgreedAmount % 1 !== 0)}
+                      </div>
+                    </div>
+                    <div className="p-3 bg-emerald-50/70 border border-emerald-200 rounded-md">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-800">Customer Received</div>
+                      <div className="font-mono font-bold text-sm text-emerald-800 mt-0.5">
+                        {formatINR(fin.totalReceived, fin.totalReceived % 1 !== 0)}
+                      </div>
+                    </div>
+                    <div className="p-3 bg-amber-50/70 border border-amber-200 rounded-md">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-amber-900">Customer Outstanding</div>
+                      <div className="font-mono font-bold text-sm text-amber-900 mt-0.5">
+                        {formatINR(fin.totalBalance, fin.totalBalance % 1 !== 0)}
+                      </div>
+                    </div>
+                    <div className="p-3 bg-rose-50/60 border border-rose-200 rounded-md">
+                      <div className="text-[10px] font-bold uppercase tracking-wider text-rose-900">Total Money Given</div>
+                      <div className="font-mono font-bold text-sm text-rose-900 mt-0.5">
+                        {formatINR(totalMoneyGiven, totalMoneyGiven % 1 !== 0)}
+                      </div>
+                    </div>
+                  </div>
+
+                  {outgoingPayments.length === 0 ? (
+                    <div className="py-5 text-center text-xs text-stone-500 bg-[#fbf9f5] rounded-md border border-dashed border-[#d6c7b2]">
+                      No outgoing payments recorded yet. Click <strong>+ Add Money Given</strong> to record an expense or payout.
+                    </div>
+                  ) : (
+                    <>
+                      {/* Mobile Cards */}
+                      <div className="sm:hidden space-y-2.5">
+                        {outgoingPayments.map((op: any) => (
+                          <div
+                            key={op.id}
+                            className={`p-3 rounded-lg border text-xs space-y-1.5 ${
+                              op.isVoided ? 'bg-rose-50/60 border-rose-200 opacity-75' : 'bg-[#fbf9f5] border-[#e5dac8]'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#24160c]">{op.recipientName}</span>
+                              <span className={`font-mono font-bold ${op.isVoided ? 'line-through text-rose-700' : 'text-rose-800'}`}>
+                                {formatINR(Number(op.amount) || 0, (Number(op.amount) || 0) % 1 !== 0)}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-stone-600">{op.purpose}</div>
+                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500">
+                              <span className="font-mono">{formatDate(op.paymentDate)}</span>
+                              <span className="px-2 py-0.5 rounded bg-white border border-[#d6c7b2] font-semibold text-[#4d301c]">
+                                {String(op.paymentMode || 'CASH').replace(/_/g, ' ')}
+                              </span>
+                              {op.isVoided && (
+                                <span className="px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 font-bold text-[10px]">
+                                  VOIDED
+                                </span>
+                              )}
+                            </div>
+                            <div className="flex items-center justify-between pt-1 border-t border-[#ece2d2] text-[11px]">
+                              <span className="text-stone-500">By: {op.givenByName || 'Admin'}</span>
+                              <div className="flex items-center gap-2">
+                                <button
+                                  type="button"
+                                  onClick={() => setSelectedOutgoingDetail(op)}
+                                  className="font-semibold text-[#8f6541] hover:underline cursor-pointer"
+                                >
+                                  Details
+                                </button>
+                                {!op.isVoided && can('PROJECT_CLOSE') && (
+                                  <button
+                                    type="button"
+                                    disabled={voidingOutgoingId === op.id}
+                                    onClick={() => handleVoidOutgoing(op.id)}
+                                    className="font-semibold text-rose-700 hover:underline cursor-pointer disabled:opacity-50"
+                                  >
+                                    Void
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Desktop Table */}
+                      <div className="hidden sm:block overflow-x-auto">
+                        <table className="w-full text-left text-xs border-collapse">
+                          <thead className="bg-[#fbf9f5] text-[10px] font-bold uppercase tracking-wider text-stone-500 border-b border-[#e8decb]">
+                            <tr>
+                              <th className="px-3 py-2.5">Date</th>
+                              <th className="px-3 py-2.5">Given To</th>
+                              <th className="px-3 py-2.5">Purpose</th>
+                              <th className="px-3 py-2.5">Payment Mode</th>
+                              <th className="px-3 py-2.5 text-right">Amount</th>
+                              <th className="px-3 py-2.5">Given By</th>
+                              <th className="px-3 py-2.5 text-right">Actions</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-[#f0e8db]">
+                            {outgoingPayments.map((op: any) => (
+                              <tr key={op.id} className={op.isVoided ? 'bg-rose-50/40 opacity-75' : 'hover:bg-[#fcfbf9]'}>
+                                <td className="px-3 py-2.5 font-mono whitespace-nowrap text-[#24160c]">
+                                  {formatDate(op.paymentDate)}
+                                </td>
+                                <td className="px-3 py-2.5 font-semibold text-[#24160c] whitespace-nowrap">
+                                  {op.recipientName}
+                                </td>
+                                <td className="px-3 py-2.5 text-stone-600 max-w-[220px] truncate" title={op.purpose}>
+                                  {op.purpose}
+                                </td>
+                                <td className="px-3 py-2.5 whitespace-nowrap">
+                                  <span className="px-2 py-0.5 rounded bg-[#fbf7f0] border border-[#e5dac8] text-[11px] font-semibold text-[#4d301c]">
+                                    {String(op.paymentMode || 'CASH').replace(/_/g, ' ')}
+                                  </span>
+                                  {op.isVoided && (
+                                    <span className="ml-1.5 px-1.5 py-0.5 rounded bg-rose-100 text-rose-800 text-[10px] font-bold">
+                                      VOIDED
+                                    </span>
+                                  )}
+                                </td>
+                                <td className={`px-3 py-2.5 text-right font-mono font-bold whitespace-nowrap ${op.isVoided ? 'line-through text-rose-700' : 'text-rose-800'}`}>
+                                  {formatINR(Number(op.amount) || 0, (Number(op.amount) || 0) % 1 !== 0)}
+                                </td>
+                                <td className="px-3 py-2.5 text-stone-700 whitespace-nowrap">
+                                  {op.givenByName || 'Admin'}
+                                </td>
+                                <td className="px-3 py-2.5 text-right whitespace-nowrap space-x-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setSelectedOutgoingDetail(op)}
+                                    className="text-[#8f6541] hover:underline font-semibold cursor-pointer"
+                                  >
+                                    Details
+                                  </button>
+                                  {!op.isVoided && can('PROJECT_CLOSE') && (
+                                    <button
+                                      type="button"
+                                      disabled={voidingOutgoingId === op.id}
+                                      onClick={() => handleVoidOutgoing(op.id)}
+                                      className="text-rose-700 hover:underline font-semibold cursor-pointer disabled:opacity-50"
+                                    >
+                                      Void
+                                    </button>
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
                           </tbody>
                         </table>
                       </div>
@@ -3288,6 +3682,307 @@ export default function ProjectWorkspacePage({
               <button
                 type="button"
                 onClick={() => setSelectedPaymentDetail(null)}
+                className="px-4 py-1.5 bg-[#24160c] text-[#c79e7c] rounded-md font-bold cursor-pointer"
+              >
+                Close
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ADD MONEY GIVEN / OUTGOING PAYMENT MODAL */}
+      {outgoingModalOpen && (
+        <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0" onClick={() => !submittingOutgoing && setOutgoingModalOpen(false)} />
+          <form
+            noValidate
+            onSubmit={handleSubmitOutgoing}
+            className="relative z-10 w-full max-w-lg bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs max-h-[90dvh] flex flex-col"
+          >
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between shrink-0">
+              <div>
+                <h3 className="text-sm font-bold">Add Money Given (Outgoing Payment)</h3>
+                <p className="text-[11px] font-mono text-[#c79e7c]">
+                  {project.projectCode} · {project.customerName}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={submittingOutgoing}
+                onClick={() => setOutgoingModalOpen(false)}
+                className="p-1 text-stone-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3.5 overflow-y-auto flex-1">
+              {outgoingError && (
+                <div data-field="outgoingError" role="alert" className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold">
+                  {outgoingError}
+                </div>
+              )}
+
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Given To / Recipient Name <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  list="outgoing-recipient-suggestions"
+                  disabled={submittingOutgoing}
+                  value={outgoingRecipientInput}
+                  onChange={(e) => {
+                    setOutgoingRecipientInput(e.target.value);
+                    setOutgoingError(null);
+                  }}
+                  placeholder="e.g. Ali, Rahim, Supplier A"
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                />
+                <datalist id="outgoing-recipient-suggestions">
+                  {Array.from(
+                    new Set(
+                      [
+                        project.supervisorName,
+                        ...((project.outgoingPayments || []).map((op: any) => op.recipientName)),
+                      ].filter(Boolean)
+                    )
+                  ).map((name) => (
+                    <option key={String(name)} value={String(name)} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Amount (₹) <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0.01"
+                    step="0.01"
+                    required
+                    disabled={submittingOutgoing}
+                    value={outgoingAmountInput}
+                    onChange={(e) => {
+                      setOutgoingAmountInput(e.target.value);
+                      setOutgoingError(null);
+                    }}
+                    placeholder="e.g. 5000"
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Payment Date <span className="text-rose-600">*</span>
+                  </label>
+                  <input
+                    type="date"
+                    required
+                    disabled={submittingOutgoing}
+                    value={outgoingDateInput}
+                    onChange={(e) => {
+                      setOutgoingDateInput(e.target.value);
+                      setOutgoingError(null);
+                    }}
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Payment Mode <span className="text-rose-600">*</span>
+                  </label>
+                  <select
+                    value={outgoingModeInput}
+                    onChange={(e) => setOutgoingModeInput(e.target.value as any)}
+                    disabled={submittingOutgoing}
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  >
+                    <option value="CASH">Cash</option>
+                    <option value="UPI">UPI</option>
+                    <option value="BANK_TRANSFER">Bank Transfer</option>
+                    <option value="CHEQUE">Cheque</option>
+                    <option value="OTHER">Other</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-semibold text-[#4d301c] mb-1">
+                    Transaction Reference (Optional)
+                  </label>
+                  <input
+                    type="text"
+                    disabled={submittingOutgoing}
+                    value={outgoingRefInput}
+                    onChange={(e) => setOutgoingRefInput(e.target.value)}
+                    placeholder="UTR / UPI / Cheque No."
+                    className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Purpose / Remarks <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  disabled={submittingOutgoing}
+                  value={outgoingPurposeInput}
+                  onChange={(e) => {
+                    setOutgoingPurposeInput(e.target.value);
+                    setOutgoingError(null);
+                  }}
+                  placeholder="e.g. Labour Payment, Transport, Material Purchase"
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Given By <span className="text-rose-600">*</span>
+                </label>
+                <input
+                  type="text"
+                  required
+                  disabled={submittingOutgoing}
+                  value={outgoingGivenByInput}
+                  onChange={(e) => setOutgoingGivenByInput(e.target.value)}
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                />
+              </div>
+
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Attachment / Proof (Optional)
+                </label>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <input
+                    type="file"
+                    accept="image/*,.pdf"
+                    disabled={submittingOutgoing || uploadingOutgoingFile}
+                    onChange={handleOutgoingAttachmentUpload}
+                    className="text-[11px] text-[#4d301c] file:mr-2 file:py-1 file:px-2.5 file:rounded file:border file:border-[#d6c7b2] file:text-[11px] file:font-semibold file:bg-[#fbf9f5] file:text-[#24160c] hover:file:bg-[#f2ece1] cursor-pointer"
+                  />
+                  {uploadingOutgoingFile && (
+                    <span className="text-[11px] text-[#8c5e39] inline-flex items-center gap-1">
+                      <Loader2 className="w-3 h-3 animate-spin" /> Uploading...
+                    </span>
+                  )}
+                  {outgoingAttachmentUrl && !uploadingOutgoingFile && (
+                    <span className="text-[11px] text-emerald-700 font-semibold">
+                      Attached: {outgoingAttachmentName || 'Receipt'}
+                    </span>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3.5 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={submittingOutgoing}
+                onClick={() => setOutgoingModalOpen(false)}
+                className="px-4 py-1.5 bg-white border border-[#d6c7b2] rounded-md font-semibold text-stone-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingOutgoing}
+                className="px-4 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {submittingOutgoing && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{submittingOutgoing ? 'Saving...' : 'Save Payment'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* OUTGOING PAYMENT DETAILS MODAL */}
+      {selectedOutgoingDetail && (
+        <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0" onClick={() => setSelectedOutgoingDetail(null)} />
+          <div className="relative z-10 w-full max-w-md bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs">
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">Outgoing Payment Details</h3>
+                <p className="text-[11px] font-mono text-[#c79e7c]">{selectedOutgoingDetail.id}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSelectedOutgoingDetail(null)}
+                className="p-1 text-stone-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-2.5">
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Given To</span>
+                <span className="font-bold text-[#24160c]">{selectedOutgoingDetail.recipientName}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Amount</span>
+                <span className="font-mono font-bold text-rose-800">
+                  {formatINR(Number(selectedOutgoingDetail.amount) || 0, (Number(selectedOutgoingDetail.amount) || 0) % 1 !== 0)}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Payment Date</span>
+                <span className="font-mono text-[#24160c]">{formatDate(selectedOutgoingDetail.paymentDate)}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Payment Mode</span>
+                <span className="font-semibold text-[#24160c]">
+                  {String(selectedOutgoingDetail.paymentMode || 'CASH').replace(/_/g, ' ')}
+                </span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Reference</span>
+                <span className="font-mono text-[#24160c]">{selectedOutgoingDetail.transactionReference || '—'}</span>
+              </div>
+              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                <span className="text-stone-500">Given By</span>
+                <span className="font-semibold text-[#24160c]">{selectedOutgoingDetail.givenByName || 'Admin'}</span>
+              </div>
+              <div className="py-1">
+                <span className="text-stone-500 block mb-1">Purpose / Remarks</span>
+                <p className="p-2 bg-[#fbf9f5] border border-[#e8decb] rounded text-[#24160c]">
+                  {selectedOutgoingDetail.purpose}
+                </p>
+              </div>
+              {selectedOutgoingDetail.attachmentUrl && (
+                <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                  <span className="text-stone-500">Attachment</span>
+                  <a
+                    href={selectedOutgoingDetail.attachmentUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="font-semibold text-[#8c5e39] hover:underline"
+                  >
+                    {selectedOutgoingDetail.attachmentName || 'View Proof'}
+                  </a>
+                </div>
+              )}
+              {selectedOutgoingDetail.isVoided && (
+                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded text-rose-800 space-y-0.5">
+                  <div className="font-bold">Voided by {selectedOutgoingDetail.voidedBy || 'Admin'}</div>
+                  <div>Reason: {selectedOutgoingDetail.voidReason || '—'}</div>
+                </div>
+              )}
+            </div>
+            <div className="px-5 py-3 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end">
+              <button
+                type="button"
+                onClick={() => setSelectedOutgoingDetail(null)}
                 className="px-4 py-1.5 bg-[#24160c] text-[#c79e7c] rounded-md font-bold cursor-pointer"
               >
                 Close

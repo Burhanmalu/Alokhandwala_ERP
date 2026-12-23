@@ -1844,7 +1844,9 @@
       "updatedAt": "2026-12-18T08:42:28.569Z",
       "customerId": "cust-wd-23ebbb25f2",
       "siteAddress": "SANSKRITI SMART COLONY",
-      "customerName": "MAHESH JI"
+      "customerName": "MAHESH JI",
+      "supervisorName": "ABDEALI",
+      "assignedSupervisorId": "sup-abdeali"
     },
     {
       "id": "site-wd-c612449655",
@@ -1857,7 +1859,9 @@
       "updatedAt": "2026-12-18T08:42:28.569Z",
       "customerId": "cust-wd-f5ebc8fb52",
       "siteAddress": "MASAKIN 69",
-      "customerName": "MUSTAFA BHAI SHAJAPURWALA"
+      "customerName": "MUSTAFA BHAI SHAJAPURWALA",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
     },
     {
       "id": "site-wd-d16f72a1ab",
@@ -2130,7 +2134,9 @@
       "updatedAt": "2026-12-18T08:42:28.569Z",
       "customerId": "cust-wd-42422c3105",
       "siteAddress": "HAIDERY A 44",
-      "customerName": "MAKHANA WALA"
+      "customerName": "MAKHANA WALA",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
     },
     {
       "id": "site-wd-fe6003eb82",
@@ -2143,7 +2149,9 @@
       "updatedAt": "2026-12-18T08:42:28.569Z",
       "customerId": "cust-wd-c266f7669b",
       "siteAddress": "HAIDERY A 47",
-      "customerName": "KHUZEMA BHAI QADAR"
+      "customerName": "KHUZEMA BHAI QADAR",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
     },
     {
       "id": "site-wd-2927911fec",
@@ -2208,7 +2216,9 @@
       "updatedAt": "2026-12-18T08:42:28.569Z",
       "customerId": "cust-wd-c3e8695e1a",
       "siteAddress": "LOTUS PARK",
-      "customerName": "Unknown Customer (Row 210)"
+      "customerName": "Unknown Customer (Row 210)",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
     },
     {
       "id": "site-wd-9ab5d473cd",
@@ -2221,7 +2231,9 @@
       "updatedAt": "2026-12-18T08:42:28.569Z",
       "customerId": "cust-wd-7f64b56dec",
       "siteAddress": "ROYAL BUNGLOW SHIVALAYA",
-      "customerName": "IDRIS BHAI"
+      "customerName": "IDRIS BHAI",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
     },
     {
       "id": "site-wd-1be3362e7b",
@@ -6642,6 +6654,150 @@
       "customerId": "cust-wd-3122e8723c",
       "siteAddress": "SANSKARATI PARADISE 396",
       "customerName": "ARCH REHAN (RAJA BHAI)"
+    },
+    {
+      "id": "site-1797845511488",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0512",
+      "siteName": "EMPIRE STATE",
+      "createdAt": "2026-12-21T09:31:51.487Z",
+      "customerId": "cust-wd-c7deb11e87",
+      "siteAddress": "EMPIRE STATE PLOT NO.78",
+      "contactPhone": "94250579529",
+      "customerName": "SHAILENDRA JI",
+      "contactPerson": "SHAILENDRA JI",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
+    },
+    {
+      "id": "site-1797925654205",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0513",
+      "siteName": "DINESH MAHESHWARI Site",
+      "createdAt": "2026-12-22T07:47:34.205Z",
+      "customerId": "cust-wd-f7bb247de0",
+      "siteAddress": "Emaar India",
+      "contactPhone": "9826297339",
+      "customerName": "DINESH MAHESHWARI",
+      "contactPerson": "DINESH MAHESHWARI",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
+    },
+    {
+      "id": "site-1797926759732",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0514",
+      "siteName": "CA DHARMESH PARVECHA Site",
+      "createdAt": "2026-12-22T08:05:59.731Z",
+      "customerId": "cust-wd-bc716440f4",
+      "siteAddress": "OSCAR FORT",
+      "contactPhone": "9926034034",
+      "customerName": "CA DHARMESH PARVECHA",
+      "contactPerson": "CA DHARMESH PARVECHA",
+      "supervisorName": "ABDEALI",
+      "assignedSupervisorId": "sup-abdeali"
+    },
+    {
+      "id": "site-1797927718961",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0515",
+      "siteName": "PRIDE HOTEL (BLACK ROCK) Site",
+      "createdAt": "2026-12-22T08:21:58.961Z",
+      "customerId": "cust-wd-41a8f70508",
+      "siteAddress": "PRIDE HOTEL",
+      "contactPhone": "76976807649",
+      "customerName": "PRIDE HOTEL (BLACK ROCK)",
+      "contactPerson": "PRIDE HOTEL (BLACK ROCK)",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "usr-sup-01"
+    },
+    {
+      "id": "site-1797935283517",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0516",
+      "siteName": "UNITY ONE MALL",
+      "createdAt": "2026-12-22T10:28:03.516Z",
+      "customerId": "cust-1797935283517",
+      "siteAddress": "RAJIV GANDHI CIRCLE",
+      "contactPhone": "9826196244",
+      "customerName": "GOPAL JI ASHOK JI",
+      "contactPerson": "GOPAL JI ASHOK JI",
+      "supervisorName": "ABDEALI",
+      "assignedSupervisorId": "usr-sup-01"
+    },
+    {
+      "id": "site-1797936122402",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0517",
+      "siteName": "BASANTPURI 3 BANGLE",
+      "createdAt": "2026-12-22T10:42:02.401Z",
+      "customerId": "cust-1797936122402",
+      "siteAddress": "BASANTPURI 3 BANGLE",
+      "contactPhone": "8602727000",
+      "customerName": "SAGAR GERANI",
+      "contactPerson": "SAGAR GERANI",
+      "supervisorName": "ABDEALI",
+      "assignedSupervisorId": "sup-abdeali"
+    },
+    {
+      "id": "site-1797936237903",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0518",
+      "siteName": "LATORIYA HOUSE",
+      "createdAt": "2026-12-22T10:43:57.903Z",
+      "customerId": "cust-1797936237903",
+      "siteAddress": "VIJAY NAGAR NEAR NEW BOMBAY HOSPITAL",
+      "contactPhone": "9820000000",
+      "customerName": "LATORIYA HOUSE",
+      "contactPerson": "LATORIYA HOUSE",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "sup-ali"
+    },
+    {
+      "id": "site-1797936471620",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "siteCode": "SITE-0519",
+      "siteName": "VIRENDRA SARAF Site",
+      "createdAt": "2026-12-22T10:47:51.619Z",
+      "customerId": "cust-wd-d47515a9c1",
+      "siteAddress": "RANI SATI GATE",
+      "contactPhone": "9425960121",
+      "customerName": "VIRENDRA SARAF",
+      "contactPerson": "VIRENDRA SARAF",
+      "supervisorName": "ALI",
+      "assignedSupervisorId": "usr-sup-01"
+    },
+    {
+      "id": "site-1797987200427",
+      "siteCode": "SITE-0520",
+      "customerId": "cust-wd-87d339bd7c",
+      "customerName": "DR YUSUF SAFDERI",
+      "siteName": "DR YUSUF SAFDERI Site",
+      "siteAddress": "jjj",
+      "city": "Indore",
+      "state": "Madhya Pradesh",
+      "contactPerson": "DR YUSUF SAFDERI",
+      "contactPhone": "98264365236265925075",
+      "assignedSupervisorId": "usr-sup-01",
+      "supervisorName": "ALI",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-23T00:53:20.424Z"
     }
   ],
   "users": [
@@ -6731,6 +6887,94 @@
   "paySlips": [],
   "payments": [],
   "projects": [
+    {
+      "id": "proj-1797987200428",
+      "projectCode": "AW-SCF-000618",
+      "customerId": "cust-wd-87d339bd7c",
+      "customerName": "DR YUSUF SAFDERI",
+      "customerPhone": "98264365236265925075",
+      "siteId": "site-1797987200427",
+      "siteName": "DR YUSUF SAFDERI Site",
+      "siteAddress": "jjj",
+      "assignedSupervisorId": "usr-sup-01",
+      "supervisorName": "ALI",
+      "assignedWorkerIds": [],
+      "staffIds": [],
+      "staffNames": [],
+      "status": "ACTIVE_RENTAL",
+      "pricingModel": "LUMP_SUM",
+      "monthlyRentalRate": 0,
+      "agreedProjectPrice": 1000,
+      "depositAmount": 0,
+      "transportCharges": 0,
+      "installationLabourCharges": 0,
+      "shiftingCharges": 0,
+      "dismantlingLabourCharges": 0,
+      "gstPercentage": 18,
+      "totalAreaSqFt": 0,
+      "elevationAreaSqFt": 0,
+      "installationDate": "2026-12-24",
+      "plannedInstallationDate": "2026-12-24",
+      "actualInstallationDate": "2026-12-24",
+      "rentalStartDate": "2026-12-24",
+      "removalDate": "2027-01-24",
+      "rentalEndDate": "2027-01-24",
+      "originalRemovalDate": "2027-01-24",
+      "originalRentalEndDate": "2027-01-24",
+      "rentalMode": "BY_MONTH",
+      "durationMonths": 1,
+      "rentalDurationMonths": 1,
+      "rentalDurationDays": 0,
+      "rentalDurationDisplay": "1 Month",
+      "totalAmount": 1000,
+      "paymentReceived": 120,
+      "balanceAmount": 880,
+      "advancePaidAmount": 120,
+      "completionDueAmount": 880,
+      "scaffoldingCount": 1,
+      "scaffoldingItems": [
+        {
+          "id": "scf-1797987150024-1",
+          "scaffoldingNumber": 1,
+          "label": "Scaffolding 1",
+          "width": 10,
+          "depth": 13,
+          "height": 2,
+          "unit": "FEET",
+          "amount": 1000,
+          "receivedAmount": 120,
+          "balanceAmount": 880,
+          "createdAt": "2026-12-23T00:53:20.424Z",
+          "updatedAt": "2026-12-23T00:54:16.344Z"
+        }
+      ],
+      "scaffoldingPayments": [
+        {
+          "id": "pay-1797987256344-242",
+          "projectId": "proj-1797987200428",
+          "scaffoldingId": "scf-1797987150024-1",
+          "scaffoldingNumber": 1,
+          "scaffoldingLabel": "Scaffolding 1",
+          "chargeCategory": "SCAFFOLDING",
+          "paymentDate": "2026-12-23",
+          "amount": 120,
+          "paymentMode": "CASH",
+          "clientRequestId": "pay-req-1797987240804-91adk",
+          "recordedById": "usr-admin-01",
+          "recordedByName": "burhan",
+          "createdAt": "2026-12-23T00:54:16.344Z"
+        }
+      ],
+      "hasCompanyGst": false,
+      "hasClientGst": false,
+      "clientRequestId": "proj-req-1797987198693-gjvi9p",
+      "materials": [],
+      "photos": [],
+      "createdAt": "2026-12-23T00:53:20.424Z",
+      "updatedAt": "2026-12-23T00:54:16.344Z",
+      "paymentStatus": "PARTIALLY_PAID",
+      "projectColor": "WHITE"
+    },
     {
       "id": "proj-1797936471621",
       "photos": [],
@@ -38756,18 +39000,754 @@
   ],
   "auditLogs": [
     {
-      "id": "aud-1797681130788",
+      "id": "aud-1797987256346",
+      "actorId": "usr-admin-01",
+      "actorEmail": "burhan",
+      "action": "SCAFFOLDING_PAYMENT_RECORDED",
+      "entityTable": "projects",
+      "entityId": "proj-1797987200428",
+      "newState": {
+        "paymentId": "pay-1797987256344-242",
+        "scaffoldingLabel": "Scaffolding 1",
+        "amount": 120,
+        "paymentMode": "CASH",
+        "projectTotalBalance": 880
+      },
+      "createdAt": "2026-12-23T00:54:16.344Z"
+    },
+    {
+      "id": "aud-1797987200431",
+      "actorId": "usr-admin-01",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "action": "PROJECT_CREATED",
+      "entityTable": "projects",
+      "entityId": "proj-1797987200428",
+      "newState": {
+        "projectCode": "AW-SCF-000618",
+        "customerName": "DR YUSUF SAFDERI",
+        "siteName": "DR YUSUF SAFDERI Site",
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 1000,
+        "paymentReceived": 0,
+        "balanceAmount": 1000
+      },
+      "createdAt": "2026-12-23T00:53:20.424Z"
+    },
+    {
+      "id": "aud-1797987137362",
       "actorId": "usr-admin-01",
       "actorEmail": "Ali/Abdeali(Admin)",
       "action": "PROJECT_DELETED",
       "entityTable": "projects",
-      "entityId": "proj-1797679368181",
+      "entityId": "proj-1797987097222",
       "oldState": {
-        "projectCode": "AW-SCF-000610",
-        "customerName": "SANDEEP JI",
+        "projectCode": "AW-SCF-000618",
+        "customerName": "SUZUKI SHOWROOM REFERENCE ABID BHAI",
+        "status": "NOT_INSTALLED"
+      },
+      "createdAt": "2026-12-23T00:52:17.363Z"
+    },
+    {
+      "id": "aud-1797987097226",
+      "actorId": "usr-admin-01",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "action": "PROJECT_CREATED",
+      "entityTable": "projects",
+      "entityId": "proj-1797987097222",
+      "newState": {
+        "projectCode": "AW-SCF-000618",
+        "customerName": "SUZUKI SHOWROOM REFERENCE ABID BHAI",
+        "siteName": "SUZUKI SHOWROOM REFERENCE ABID BHAI Site",
+        "status": "NOT_INSTALLED",
+        "totalAmount": 10000,
+        "paymentReceived": 0,
+        "balanceAmount": 10000
+      },
+      "createdAt": "2026-12-23T00:51:37.219Z"
+    },
+    {
+      "id": "aud-1797937256585",
+      "action": "SCAFFOLDING_PAYMENT_RECORDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797926759732",
+      "newState": {
+        "amount": 7000,
+        "paymentId": "pay-1797937256583-897",
+        "paymentMode": "UPI",
+        "scaffoldingLabel": "Scaffolding 1",
+        "projectTotalBalance": 0
+      },
+      "createdAt": "2026-12-22T11:00:56.583Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797936996938",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797936237903",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 6000,
+        "balanceAmount": 0,
+        "paymentReceived": 6000
+      },
+      "oldState": {
         "status": "ACTIVE_RENTAL"
       },
-      "createdAt": "2026-12-19T11:52:10.788Z"
+      "createdAt": "2026-12-22T10:56:36.937Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797936471627",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797936471621",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "VIRENDRA SARAF Site",
+        "projectCode": "AW-SCF-000617",
+        "totalAmount": 0,
+        "customerName": "VIRENDRA SARAF",
+        "balanceAmount": 0,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-22T10:47:51.619Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797936237904",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797936237903",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "LATORIYA HOUSE",
+        "projectCode": "AW-SCF-000616",
+        "totalAmount": 0,
+        "customerName": "LATORIYA HOUSE",
+        "balanceAmount": 0,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-22T10:43:57.903Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797936149206",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797936122402",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 5500,
+        "balanceAmount": 0,
+        "paymentReceived": 5500
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-22T10:42:29.205Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797936122403",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797936122402",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "BASANTPURI 3 BANGLE",
+        "projectCode": "AW-SCF-000615",
+        "totalAmount": 5500,
+        "customerName": "SAGAR GERANI",
+        "balanceAmount": 5500,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-22T10:42:02.401Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797935283522",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797935283517",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "UNITY ONE MALL",
+        "projectCode": "AW-SCF-000614",
+        "totalAmount": 3000,
+        "customerName": "GOPAL JI ASHOK JI",
+        "balanceAmount": 0,
+        "paymentReceived": 3000
+      },
+      "createdAt": "2026-12-22T10:28:03.516Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797927718968",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797927718962",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "PRIDE HOTEL (BLACK ROCK) Site",
+        "projectCode": "AW-SCF-000613",
+        "totalAmount": 7200,
+        "customerName": "PRIDE HOTEL (BLACK ROCK)",
+        "balanceAmount": 7200,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-22T08:21:58.961Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797926812415",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797926759732",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 7000,
+        "balanceAmount": 7000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-22T08:06:52.414Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797926759739",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797926759732",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "CA DHARMESH PARVECHA Site",
+        "projectCode": "AW-SCF-000612",
+        "totalAmount": 7000,
+        "customerName": "CA DHARMESH PARVECHA",
+        "balanceAmount": 7000,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-22T08:05:59.731Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797926345497",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r204",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 9000,
+        "balanceAmount": 9000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-22T07:59:05.497Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797926196486",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 4500,
+        "balanceAmount": 4500,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-22T07:56:36.485Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797925850024",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797925654206",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 4500,
+        "balanceAmount": 4500,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-22T07:50:50.023Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797925654212",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797925654206",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "DINESH MAHESHWARI Site",
+        "projectCode": "AW-SCF-000611",
+        "totalAmount": 0,
+        "customerName": "DINESH MAHESHWARI",
+        "balanceAmount": 0,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-22T07:47:34.205Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797845558293",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797845511489",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 19000,
+        "balanceAmount": 0,
+        "paymentReceived": 19000
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-21T09:32:38.293Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797845511495",
+      "action": "PROJECT_CREATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797845511489",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "siteName": "EMPIRE STATE",
+        "projectCode": "AW-SCF-000610",
+        "totalAmount": 0,
+        "customerName": "SHAILENDRA JI",
+        "balanceAmount": 0,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-21T09:31:51.487Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797845236787",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r203",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 7000,
+        "balanceAmount": 7000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-21T09:27:16.786Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797845039480",
+      "action": "SCAFFOLDING_PAYMENT_RECORDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r205",
+      "newState": {
+        "amount": 4500,
+        "paymentId": "pay-1797845039479-276",
+        "paymentDate": "2026-12-21",
+        "paymentMode": "CASH",
+        "scaffoldingLabel": "Project Payment",
+        "projectTotalBalance": 0,
+        "projectTotalReceived": 4500
+      },
+      "oldState": {
+        "projectTotalBalance": 4500,
+        "projectTotalReceived": 0
+      },
+      "createdAt": "2026-12-21T09:23:59.479Z",
+      "actorEmail": "MAMA",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797844900676",
+      "action": "SCAFFOLDING_PAYMENT_RECORDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r208",
+      "newState": {
+        "amount": 8500,
+        "paymentId": "pay-1797844900675-181",
+        "paymentDate": "2026-12-21",
+        "paymentMode": "CASH",
+        "scaffoldingLabel": "Project Payment",
+        "projectTotalBalance": 0,
+        "projectTotalReceived": 8500
+      },
+      "oldState": {
+        "projectTotalBalance": 8500,
+        "projectTotalReceived": 0
+      },
+      "createdAt": "2026-12-21T09:21:40.675Z",
+      "actorEmail": "MAMA",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797843111072",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r177",
+      "newState": {
+        "status": "EXTENDED",
+        "totalAmount": 10000,
+        "balanceAmount": 5000,
+        "paymentReceived": 5000
+      },
+      "oldState": {
+        "status": "EXTENDED"
+      },
+      "createdAt": "2026-12-21T08:51:51.050Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797843080211",
+      "action": "RENTAL_EXTENDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r177",
+      "newState": {
+        "status": "EXTENDED",
+        "addedUnit": "DAYS",
+        "addedValue": 32,
+        "removalDate": "2027-01-19",
+        "totalAmount": 13000,
+        "balanceAmount": 8000,
+        "extensionAmount": 5000,
+        "paymentReceived": 5000,
+        "extPaymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL",
+        "removalDate": "2026-12-18",
+        "totalAmount": 8000,
+        "paymentReceived": 5000
+      },
+      "createdAt": "2026-12-21T08:51:20.210Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797842986430",
+      "action": "RENTAL_EXTENDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r142",
+      "newState": {
+        "status": "EXTENDED",
+        "addedUnit": "DAYS",
+        "addedValue": 28,
+        "removalDate": "2027-01-05",
+        "totalAmount": 21000,
+        "balanceAmount": 5000,
+        "extensionAmount": 5000,
+        "paymentReceived": 16000,
+        "extPaymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL",
+        "removalDate": "2026-12-05",
+        "totalAmount": 16000,
+        "paymentReceived": 16000
+      },
+      "createdAt": "2026-12-21T08:49:46.428Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797842930231",
+      "action": "SCAFFOLDING_PAYMENT_REVERSED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "reason": "Incorrect entry",
+        "reversed": true,
+        "projectTotalBalance": 1000
+      },
+      "oldState": {
+        "amount": 500,
+        "paymentId": "pay-1797842918158-226",
+        "scaffoldingLabel": "Project Payment"
+      },
+      "createdAt": "2026-12-21T08:48:50.231Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797842918158",
+      "action": "SCAFFOLDING_PAYMENT_RECORDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "amount": 500,
+        "paymentId": "pay-1797842918158-226",
+        "paymentDate": "2026-12-21",
+        "paymentMode": "UPI",
+        "scaffoldingLabel": "Project Payment",
+        "projectTotalBalance": 500,
+        "projectTotalReceived": 500
+      },
+      "oldState": {
+        "projectTotalBalance": 1000,
+        "projectTotalReceived": 0
+      },
+      "createdAt": "2026-12-21T08:48:38.158Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797842893605",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 1000,
+        "balanceAmount": 1000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-21T08:48:13.604Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797841006235",
+      "action": "RENTAL_EXTENDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r178",
+      "newState": {
+        "status": "EXTENDED",
+        "addedUnit": "DAYS",
+        "addedValue": 1,
+        "removalDate": "2027-01-20",
+        "totalAmount": 4000,
+        "balanceAmount": 4000,
+        "extensionAmount": 0,
+        "paymentReceived": 0,
+        "extPaymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL",
+        "removalDate": "2027-01-19",
+        "totalAmount": 4000,
+        "paymentReceived": 0
+      },
+      "createdAt": "2026-12-21T08:16:46.233Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797840884493",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r178",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 4000,
+        "balanceAmount": 4000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "REMOVAL_PENDING"
+      },
+      "createdAt": "2026-12-21T08:14:44.492Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797840853872",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r178",
+      "newState": {
+        "status": "REMOVAL_PENDING",
+        "totalAmount": 4000,
+        "balanceAmount": 4000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "REMOVAL_PENDING"
+      },
+      "createdAt": "2026-12-21T08:14:13.871Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797759095375",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 0,
+        "balanceAmount": 0,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-20T09:31:35.375Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797759080596",
+      "action": "SCAFFOLDING_PAYMENT_REVERSED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "reason": "Incorrect entry",
+        "reversed": true,
+        "projectTotalBalance": 3000
+      },
+      "oldState": {
+        "amount": 2000,
+        "paymentId": "pay-1797758952717-592",
+        "scaffoldingLabel": "Project Payment"
+      },
+      "createdAt": "2026-12-20T09:31:20.596Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797758987577",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 3000,
+        "balanceAmount": 3000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-20T09:29:47.577Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797758966709",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 3000,
+        "balanceAmount": 3000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-20T09:29:26.708Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797758952718",
+      "action": "SCAFFOLDING_PAYMENT_RECORDED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "amount": 2000,
+        "paymentId": "pay-1797758952717-592",
+        "paymentDate": "2026-12-20",
+        "paymentMode": "CASH",
+        "scaffoldingLabel": "Project Payment",
+        "projectTotalBalance": 1000,
+        "projectTotalReceived": 2000
+      },
+      "oldState": {
+        "projectTotalBalance": 3000,
+        "projectTotalReceived": 0
+      },
+      "createdAt": "2026-12-20T09:29:12.717Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797758941316",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r211",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 3000,
+        "balanceAmount": 3000,
+        "paymentReceived": 0
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-20T09:29:01.316Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797756212232",
+      "action": "PROJECT_UPDATED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-workdata-r210",
+      "newState": {
+        "status": "ACTIVE_RENTAL",
+        "totalAmount": 5000,
+        "balanceAmount": 0,
+        "paymentReceived": 5000
+      },
+      "oldState": {
+        "status": "ACTIVE_RENTAL"
+      },
+      "createdAt": "2026-12-20T08:43:32.227Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
+    },
+    {
+      "id": "aud-1797681130788",
+      "action": "PROJECT_DELETED",
+      "actorId": "usr-admin-01",
+      "entityId": "proj-1797679368181",
+      "oldState": {
+        "status": "ACTIVE_RENTAL",
+        "projectCode": "AW-SCF-000610",
+        "customerName": "SANDEEP JI"
+      },
+      "createdAt": "2026-12-19T11:52:10.788Z",
+      "actorEmail": "Ali/Abdeali(Admin)",
+      "entityTable": "projects"
     },
     {
       "id": "audit-legacy-pay-backfill-1797679784393",
@@ -39115,16 +40095,18 @@
     },
     {
       "id": "cust-wd-bc716440f4",
-      "phone": "99260340349",
+      "email": "",
+      "phone": "9926034034",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T11:00:56.583Z",
+      "sitesCount": 2,
       "companyName": "CA DHARMESH PARVECHA",
       "customerCode": "CUST-0022",
       "contactPerson": "CA DHARMESH PARVECHA",
-      "projectsCount": 1,
+      "projectsCount": 2,
       "billingAddress": "",
-      "activeRentalsCount": 0,
+      "activeRentalsCount": 1,
       "outstandingBalance": 0
     },
     {
@@ -39275,14 +40257,15 @@
       "phone": "76976807649",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T08:21:58.961Z",
+      "sitesCount": 2,
       "companyName": "PRIDE HOTEL (BLACK ROCK)",
       "customerCode": "CUST-0033",
       "contactPerson": "PRIDE HOTEL (BLACK ROCK)",
-      "projectsCount": 1,
+      "projectsCount": 2,
       "billingAddress": "",
-      "activeRentalsCount": 1,
-      "outstandingBalance": 7000
+      "activeRentalsCount": 2,
+      "outstandingBalance": 14200
     },
     {
       "id": "cust-wd-b7221ecdc0",
@@ -39544,13 +40527,14 @@
       "phone": "9425960121",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T10:47:51.619Z",
+      "sitesCount": 2,
       "companyName": "VIRENDRA SARAF",
       "customerCode": "CUST-0052",
       "contactPerson": "VIRENDRA SARAF",
-      "projectsCount": 1,
+      "projectsCount": 2,
       "billingAddress": "",
-      "activeRentalsCount": 0,
+      "activeRentalsCount": 1,
       "outstandingBalance": 0
     },
     {
@@ -39821,17 +40805,19 @@
     },
     {
       "id": "cust-wd-f7bb247de0",
+      "email": "",
       "phone": "9826297339",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T07:50:50.023Z",
+      "sitesCount": 2,
       "companyName": "DINESH MAHESHWARI",
       "customerCode": "CUST-0072",
       "contactPerson": "DINESH MAHESHWARI",
-      "projectsCount": 1,
+      "projectsCount": 2,
       "billingAddress": "",
-      "activeRentalsCount": 0,
-      "outstandingBalance": 0
+      "activeRentalsCount": 1,
+      "outstandingBalance": 4500
     },
     {
       "id": "cust-wd-9bbaf130c6",
@@ -40247,14 +41233,14 @@
       "phone": "88176433239",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-21T08:49:46.428Z",
       "companyName": "AVINASH SIR",
       "customerCode": "CUST-0102",
       "contactPerson": "AVINASH SIR",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 0
+      "outstandingBalance": 5000
     },
     {
       "id": "cust-wd-7650669023",
@@ -40289,7 +41275,7 @@
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T10:46:37.456Z",
       "companyName": "RAGHU RAJ",
       "customerCode": "CUST-0105",
       "contactPerson": "RAGHU RAJ",
@@ -40597,7 +41583,7 @@
       "phone": "98270839239",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T10:34:46.917Z",
       "companyName": "DEVENDRA JI",
       "customerCode": "CUST-0127",
       "contactPerson": "DEVENDRA JI",
@@ -40623,31 +41609,35 @@
     },
     {
       "id": "cust-wd-23ebbb25f2",
+      "email": "",
       "phone": "98262803829",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-21T08:51:51.050Z",
+      "sitesCount": 1,
       "companyName": "MAHESH JI",
       "customerCode": "CUST-0129",
       "contactPerson": "MAHESH JI",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 3000
+      "outstandingBalance": 5000
     },
     {
       "id": "cust-wd-f5ebc8fb52",
+      "email": "",
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-21T08:16:46.233Z",
+      "sitesCount": 1,
       "companyName": "MUSTAFA BHAI SHAJAPURWALA",
       "customerCode": "CUST-0130",
       "contactPerson": "MUSTAFA BHAI SHAJAPURWALA",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 2000
+      "outstandingBalance": 4000
     },
     {
       "id": "cust-wd-f465e8db10",
@@ -40808,14 +41798,14 @@
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T08:02:25.233Z",
       "companyName": "SANDEEP MAHESHWARI",
       "customerCode": "CUST-0142",
       "contactPerson": "SANDEEP MAHESHWARI",
       "projectsCount": 3,
       "billingAddress": "",
-      "activeRentalsCount": 2,
-      "outstandingBalance": 7335
+      "activeRentalsCount": 1,
+      "outstandingBalance": 4000
     },
     {
       "id": "cust-wd-a4439c06c5",
@@ -40903,45 +41893,49 @@
     },
     {
       "id": "cust-wd-42422c3105",
+      "email": "",
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T10:33:34.981Z",
+      "sitesCount": 1,
       "companyName": "MAKHANA WALA",
       "customerCode": "CUST-0149",
       "contactPerson": "MAKHANA WALA",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 0
+      "outstandingBalance": 7000
     },
     {
       "id": "cust-wd-c266f7669b",
+      "email": "",
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T07:59:05.497Z",
+      "sitesCount": 1,
       "companyName": "KHUZEMA BHAI QADAR",
       "customerCode": "CUST-0150",
       "contactPerson": "KHUZEMA BHAI QADAR",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 0
+      "outstandingBalance": 9000
     },
     {
       "id": "cust-wd-d8fc24509e",
       "phone": "87704901477770808088",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-21T09:23:59.479Z",
       "companyName": "AAKASH JI",
       "customerCode": "CUST-0151",
       "contactPerson": "AAKASH JI",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 4500
+      "outstandingBalance": 0
     },
     {
       "id": "cust-wd-c76a3284a4",
@@ -40976,21 +41970,23 @@
       "phone": "87704901479",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-21T09:21:40.675Z",
       "companyName": "AAKASH JI",
       "customerCode": "CUST-0154",
       "contactPerson": "AAKASH JI",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 8500
+      "outstandingBalance": 0
     },
     {
       "id": "cust-wd-c3e8695e1a",
+      "email": "",
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T10:51:23.318Z",
+      "sitesCount": 1,
       "companyName": "Unknown Customer (Row 210)",
       "customerCode": "CUST-0155",
       "contactPerson": "Unknown Customer (Row 210)",
@@ -41001,31 +41997,34 @@
     },
     {
       "id": "cust-wd-7f64b56dec",
+      "email": "",
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-22T07:56:36.485Z",
+      "sitesCount": 1,
       "companyName": "IDRIS BHAI",
       "customerCode": "CUST-0156",
       "contactPerson": "IDRIS BHAI",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 1,
-      "outstandingBalance": 0
+      "outstandingBalance": 4500
     },
     {
       "id": "cust-wd-87d339bd7c",
       "phone": "98264365236265925075",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-23T00:54:16.344Z",
       "companyName": "DR YUSUF SAFDERI",
       "customerCode": "CUST-0157",
       "contactPerson": "DR YUSUF SAFDERI",
-      "projectsCount": 2,
+      "projectsCount": 3,
       "billingAddress": "",
-      "activeRentalsCount": 0,
-      "outstandingBalance": 0
+      "activeRentalsCount": 1,
+      "outstandingBalance": 880,
+      "sitesCount": 2
     },
     {
       "id": "cust-wd-34cd2ae9b9",
@@ -41608,14 +42607,15 @@
       "phone": "",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-23T00:52:17.362Z",
       "companyName": "SUZUKI SHOWROOM REFERENCE ABID BHAI",
       "customerCode": "CUST-0199",
       "contactPerson": "SUZUKI SHOWROOM REFERENCE ABID BHAI",
       "projectsCount": 1,
       "billingAddress": "",
       "activeRentalsCount": 0,
-      "outstandingBalance": 0
+      "outstandingBalance": 0,
+      "sitesCount": 1
     },
     {
       "id": "cust-wd-a045b7a0f8",
@@ -43129,16 +44129,18 @@
     },
     {
       "id": "cust-wd-c7deb11e87",
+      "email": "",
       "phone": "94250579529",
       "status": "ACTIVE",
       "createdAt": "2026-12-18T08:42:28.569Z",
-      "updatedAt": "2026-12-18T08:42:42.631Z",
+      "updatedAt": "2026-12-21T09:32:38.292Z",
+      "sitesCount": 2,
       "companyName": "SHAILENDRA JI",
       "customerCode": "CUST-0307",
       "contactPerson": "SHAILENDRA JI",
-      "projectsCount": 1,
+      "projectsCount": 2,
       "billingAddress": "",
-      "activeRentalsCount": 0,
+      "activeRentalsCount": 1,
       "outstandingBalance": 0
     },
     {
@@ -44947,6 +45949,63 @@
       "billingAddress": "",
       "activeRentalsCount": 0,
       "outstandingBalance": 0
+    },
+    {
+      "id": "cust-1797935283517",
+      "city": "Indore",
+      "email": "",
+      "phone": "9826196244",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-22T10:28:03.516Z",
+      "updatedAt": "2026-12-22T10:28:03.516Z",
+      "sitesCount": 1,
+      "companyName": "GOPAL JI ASHOK JI",
+      "creditLimit": 500000,
+      "customerCode": "CUST-0437",
+      "contactPerson": "GOPAL JI ASHOK JI",
+      "projectsCount": 1,
+      "billingAddress": "RAJIV GANDHI CIRCLE",
+      "activeRentalsCount": 1,
+      "outstandingBalance": 0
+    },
+    {
+      "id": "cust-1797936122402",
+      "city": "Indore",
+      "email": "",
+      "phone": "8602727000",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-22T10:42:02.401Z",
+      "updatedAt": "2026-12-22T10:42:29.205Z",
+      "sitesCount": 1,
+      "companyName": "SAGAR GERANI",
+      "creditLimit": 500000,
+      "customerCode": "CUST-0438",
+      "contactPerson": "SAGAR GERANI",
+      "projectsCount": 1,
+      "billingAddress": "BASANTPURI 3 BANGLE",
+      "activeRentalsCount": 1,
+      "outstandingBalance": 0
+    },
+    {
+      "id": "cust-1797936237903",
+      "city": "Indore",
+      "email": "",
+      "phone": "9820000000",
+      "state": "Madhya Pradesh",
+      "status": "ACTIVE",
+      "createdAt": "2026-12-22T10:43:57.903Z",
+      "updatedAt": "2026-12-22T10:56:36.937Z",
+      "sitesCount": 1,
+      "companyName": "LATORIYA HOUSE",
+      "creditLimit": 500000,
+      "customerCode": "CUST-0439",
+      "contactPerson": "LATORIYA HOUSE",
+      "projectsCount": 1,
+      "billingAddress": "VIJAY NAGAR NEAR NEW BOMBAY HOSPITAL",
+      "activeRentalsCount": 1,
+      "outstandingBalance": 0
     }
   ],
   "employees": [],
@@ -45594,208 +46653,299 @@
     }
   ],
   "vendorBills": [],
-  "transactions": [],
+  "transactions": [
+    {
+      "id": "txn-1797936683318",
+      "lines": [],
+      "actorId": "usr-admin-01",
+      "remarks": "Dismantling returns from AW-SCF-000208",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:51:23.318Z",
+      "projectId": "proj-workdata-r210",
+      "projectCode": "AW-SCF-000208",
+      "movementType": "WAREHOUSE_RETURN",
+      "sourceLocation": "LOTUS PARK",
+      "referenceDocument": "RMV-2026-000006",
+      "transactionNumber": "TXN-2026-000006",
+      "destinationLocation": "Indore Central Scaffolding Yard"
+    },
+    {
+      "id": "txn-1797936397456",
+      "lines": [],
+      "actorId": "usr-admin-01",
+      "remarks": "Dismantling returns from AW-SCF-000144",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:46:37.456Z",
+      "projectId": "proj-workdata-r145",
+      "projectCode": "AW-SCF-000144",
+      "movementType": "WAREHOUSE_RETURN",
+      "sourceLocation": "SARASWATI NAGAR",
+      "referenceDocument": "RMV-2026-000005",
+      "transactionNumber": "TXN-2026-000005",
+      "destinationLocation": "Indore Central Scaffolding Yard"
+    },
+    {
+      "id": "txn-1797935686917",
+      "lines": [],
+      "actorId": "usr-admin-01",
+      "remarks": "Dismantling returns from AW-SCF-000173",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:34:46.917Z",
+      "projectId": "proj-workdata-r174",
+      "projectCode": "AW-SCF-000173",
+      "movementType": "WAREHOUSE_RETURN",
+      "sourceLocation": "SCHEME NO.71",
+      "referenceDocument": "RMV-2026-000004",
+      "transactionNumber": "TXN-2026-000004",
+      "destinationLocation": "Indore Central Scaffolding Yard"
+    },
+    {
+      "id": "txn-1797935614981",
+      "lines": [],
+      "actorId": "usr-admin-01",
+      "remarks": "Dismantling returns from AW-SCF-000201",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:33:34.981Z",
+      "projectId": "proj-workdata-r203",
+      "projectCode": "AW-SCF-000201",
+      "movementType": "WAREHOUSE_RETURN",
+      "sourceLocation": "HAIDERY A 44",
+      "referenceDocument": "RMV-2026-000003",
+      "transactionNumber": "TXN-2026-000003",
+      "destinationLocation": "Indore Central Scaffolding Yard"
+    },
+    {
+      "id": "txn-1797926545233",
+      "lines": [],
+      "actorId": "usr-admin-01",
+      "remarks": "Dismantling returns from AW-SCF-000197",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T08:02:25.233Z",
+      "projectId": "proj-workdata-r199",
+      "projectCode": "AW-SCF-000197",
+      "movementType": "WAREHOUSE_RETURN",
+      "sourceLocation": "COUNTY WOK",
+      "referenceDocument": "RMV-2026-000002",
+      "transactionNumber": "TXN-2026-000002",
+      "destinationLocation": "Indore Central Scaffolding Yard"
+    },
+    {
+      "id": "txn-1797926497914",
+      "lines": [],
+      "actorId": "usr-admin-01",
+      "remarks": "Dismantling returns from AW-SCF-000192",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T08:01:37.914Z",
+      "projectId": "proj-workdata-r194",
+      "projectCode": "AW-SCF-000192",
+      "movementType": "WAREHOUSE_RETURN",
+      "sourceLocation": "COUNTY WOK",
+      "referenceDocument": "RMV-2026-000001",
+      "transactionNumber": "TXN-2026-000001",
+      "destinationLocation": "Indore Central Scaffolding Yard"
+    }
+  ],
   "leaveRequests": [],
   "notifications": [
     {
       "id": "notif-exp-1797964214403-329",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000191 has only 7 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r193",
-      "projectCode": "AW-SCF-000191",
-      "customerName": "AJIT JI",
-      "siteAddress": "OSCOR FORT",
-      "installationDate": "2026-11-30",
-      "removalDate": "2026-12-30",
-      "remainingDays": 7,
-      "reminderMilestone": "7_DAYS",
-      "supervisorName": "ABDEALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000191 has only 7 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r193",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000191",
+      "removalDate": "2026-12-30",
+      "siteAddress": "OSCOR FORT",
+      "customerName": "AJIT JI",
+      "remainingDays": 7,
+      "supervisorName": "ABDEALI",
+      "installationDate": "2026-11-30",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "7_DAYS"
     },
     {
       "id": "notif-exp-1797964214402-761",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000190 has only 4 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r192",
-      "projectCode": "AW-SCF-000190",
-      "customerName": "DILIP PAHUJA",
-      "siteAddress": "RCM PLOT NO.13",
-      "installationDate": "2026-11-27",
-      "removalDate": "2026-12-27",
-      "remainingDays": 4,
-      "reminderMilestone": "4_DAYS",
-      "supervisorName": "ABDEALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000190 has only 4 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r192",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000190",
+      "removalDate": "2026-12-27",
+      "siteAddress": "RCM PLOT NO.13",
+      "customerName": "DILIP PAHUJA",
+      "remainingDays": 4,
+      "supervisorName": "ABDEALI",
+      "installationDate": "2026-11-27",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "4_DAYS"
     },
     {
       "id": "notif-exp-1797964214402-611",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000187 has only 2 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r188",
-      "projectCode": "AW-SCF-000187",
-      "customerName": "FURQAN",
-      "siteAddress": "TRANSPORT NAGAR",
-      "installationDate": "2026-11-25",
-      "removalDate": "2026-12-25",
-      "remainingDays": 2,
-      "reminderMilestone": "2_DAYS",
-      "supervisorName": "ALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000187 has only 2 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r188",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000187",
+      "removalDate": "2026-12-25",
+      "siteAddress": "TRANSPORT NAGAR",
+      "customerName": "FURQAN",
+      "remainingDays": 2,
+      "supervisorName": "ALI",
+      "installationDate": "2026-11-25",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "2_DAYS"
     },
     {
       "id": "notif-exp-1797964214401-913",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000183 has only 0 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r184",
-      "projectCode": "AW-SCF-000183",
-      "customerName": "HEMRAJ JI",
-      "siteAddress": "MHOW TOLL NAKA",
-      "installationDate": "2026-11-23",
-      "removalDate": "2026-12-23",
-      "remainingDays": 0,
-      "reminderMilestone": "0_DAYS",
-      "supervisorName": "ALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000183 has only 0 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r184",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000183",
+      "removalDate": "2026-12-23",
+      "siteAddress": "MHOW TOLL NAKA",
+      "customerName": "HEMRAJ JI",
+      "remainingDays": 0,
+      "supervisorName": "ALI",
+      "installationDate": "2026-11-23",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "0_DAYS"
     },
     {
       "id": "notif-exp-1797964214400-223",
-      "roleTarget": "ADMIN",
-      "title": "Rental Period Overdue",
-      "message": "Project AW-SCF-000181 – PRAVEEN BHAI has exceeded its rental period. Please review the removal date.",
       "type": "URGENT",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r182",
-      "projectCode": "AW-SCF-000181",
-      "customerName": "PRAVEEN BHAI",
-      "siteAddress": "SAI BABA NEMAWAR ROAD",
-      "installationDate": "2026-11-22",
-      "removalDate": "2026-12-22",
-      "remainingDays": -1,
-      "reminderMilestone": "OVERDUE",
-      "supervisorName": "ALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Period Overdue",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Project AW-SCF-000181 – PRAVEEN BHAI has exceeded its rental period. Please review the removal date.",
+      "entityId": "proj-workdata-r182",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000181",
+      "removalDate": "2026-12-22",
+      "siteAddress": "SAI BABA NEMAWAR ROAD",
+      "customerName": "PRAVEEN BHAI",
+      "remainingDays": -1,
+      "supervisorName": "ALI",
+      "installationDate": "2026-11-22",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "OVERDUE"
     },
     {
       "id": "notif-exp-1797964214398-496",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000168 has only 6 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r169",
-      "projectCode": "AW-SCF-000168",
-      "customerName": "ARCH VATSAL KALA",
-      "siteAddress": "EMAAR INDIA",
-      "installationDate": "2026-11-29",
-      "removalDate": "2026-12-29",
-      "remainingDays": 6,
-      "reminderMilestone": "6_DAYS",
-      "supervisorName": "ALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000168 has only 6 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r169",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000168",
+      "removalDate": "2026-12-29",
+      "siteAddress": "EMAAR INDIA",
+      "customerName": "ARCH VATSAL KALA",
+      "remainingDays": 6,
+      "supervisorName": "ALI",
+      "installationDate": "2026-11-29",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "6_DAYS"
     },
     {
       "id": "notif-exp-1797964214397-963",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000149 has only 6 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r150",
-      "projectCode": "AW-SCF-000149",
-      "customerName": "RAJAN JETH",
-      "siteAddress": "KHATIWALA TANK M 64",
-      "installationDate": "2026-10-14",
-      "removalDate": "2026-12-29",
-      "remainingDays": 6,
-      "reminderMilestone": "6_DAYS",
-      "supervisorName": "ALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000149 has only 6 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r150",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000149",
+      "removalDate": "2026-12-29",
+      "siteAddress": "KHATIWALA TANK M 64",
+      "customerName": "RAJAN JETH",
+      "remainingDays": 6,
+      "supervisorName": "ALI",
+      "installationDate": "2026-10-14",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "6_DAYS"
     },
     {
       "id": "notif-exp-1797964214395-582",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000133 has only 7 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r134",
-      "projectCode": "AW-SCF-000133",
-      "customerName": "ROMIL JAIN",
-      "siteAddress": "PLOT NO. 22.23 RAMESHWARAM PLATINUM PARADISE  BEHIND MALWA COLONY JHALARIYA",
-      "installationDate": "2026-09-30",
-      "removalDate": "2026-12-30",
-      "remainingDays": 7,
-      "reminderMilestone": "7_DAYS",
-      "supervisorName": "ALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000133 has only 7 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r134",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000133",
+      "removalDate": "2026-12-30",
+      "siteAddress": "PLOT NO. 22.23 RAMESHWARAM PLATINUM PARADISE  BEHIND MALWA COLONY JHALARIYA",
+      "customerName": "ROMIL JAIN",
+      "remainingDays": 7,
+      "supervisorName": "ALI",
+      "installationDate": "2026-09-30",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "7_DAYS"
     },
     {
       "id": "notif-exp-1797964214395-234",
-      "roleTarget": "ADMIN",
-      "title": "Rental Period Overdue",
-      "message": "Project AW-SCF-000118 – ABUZER BHAI MANNAN BHAI has exceeded its rental period. Please review the removal date.",
       "type": "URGENT",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r119",
-      "projectCode": "AW-SCF-000118",
-      "customerName": "ABUZER BHAI MANNAN BHAI",
-      "siteAddress": "SCHEME NO54 BEHIND C21 MALL/MALHAR MALL",
-      "installationDate": "2026-09-22",
-      "removalDate": "2026-12-22",
-      "remainingDays": -1,
-      "reminderMilestone": "OVERDUE",
-      "supervisorName": "ALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Period Overdue",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Project AW-SCF-000118 – ABUZER BHAI MANNAN BHAI has exceeded its rental period. Please review the removal date.",
+      "entityId": "proj-workdata-r119",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000118",
+      "removalDate": "2026-12-22",
+      "siteAddress": "SCHEME NO54 BEHIND C21 MALL/MALHAR MALL",
+      "customerName": "ABUZER BHAI MANNAN BHAI",
+      "remainingDays": -1,
+      "supervisorName": "ALI",
+      "installationDate": "2026-09-22",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "OVERDUE"
     },
     {
       "id": "notif-exp-1797964214394-988",
-      "roleTarget": "ADMIN",
-      "title": "Rental Expiry Alert",
-      "message": "Rental Expiry Alert: Project AW-SCF-000108 has only 5 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
       "type": "WARNING",
-      "entityType": "PROJECT",
-      "entityId": "proj-workdata-r109",
-      "projectCode": "AW-SCF-000108",
-      "customerName": "OM CHOUDHARY",
-      "siteAddress": "TRIMULLA BIJALPUR",
-      "installationDate": "2026-09-13",
-      "removalDate": "2026-12-28",
-      "remainingDays": 5,
-      "reminderMilestone": "5_DAYS",
-      "supervisorName": "ABDEALI",
-      "notificationDate": "2026-12-23",
+      "title": "Rental Expiry Alert",
       "isRead": false,
-      "createdAt": "2026-12-22T18:30:13.016Z"
+      "message": "Rental Expiry Alert: Project AW-SCF-000108 has only 5 days remaining. Please coordinate with the customer regarding rental extension or material removal.",
+      "entityId": "proj-workdata-r109",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "entityType": "PROJECT",
+      "roleTarget": "ADMIN",
+      "projectCode": "AW-SCF-000108",
+      "removalDate": "2026-12-28",
+      "siteAddress": "TRIMULLA BIJALPUR",
+      "customerName": "OM CHOUDHARY",
+      "remainingDays": 5,
+      "supervisorName": "ABDEALI",
+      "installationDate": "2026-09-13",
+      "notificationDate": "2026-12-23",
+      "reminderMilestone": "5_DAYS"
     },
     {
       "id": "notif-pay-1797936996937-686",
@@ -47525,6 +48675,256 @@
   ],
   "activityEvents": [
     {
+      "id": "act-1797987256346",
+      "projectId": "proj-1797987200428",
+      "eventType": "SCAFFOLDING_PAYMENT_RECORDED",
+      "eventTitle": "Scaffolding Payment Recorded",
+      "eventDescription": "Received ₹120 against Scaffolding 1 (CASH). Project Balance: ₹880.",
+      "actorId": "usr-admin-01",
+      "actorName": "burhan",
+      "createdAt": "2026-12-23T00:54:16.344Z"
+    },
+    {
+      "id": "act-1797987200431",
+      "projectId": "proj-1797987200428",
+      "eventType": "PROJECT_CREATED",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000618 created for DR YUSUF SAFDERI (DR YUSUF SAFDERI Site) with Total ₹1,000 and Balance ₹1,000.",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-23T00:53:20.424Z"
+    },
+    {
+      "id": "act-1797987097226",
+      "projectId": "proj-1797987097222",
+      "eventType": "PROJECT_CREATED",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000618 created for SUZUKI SHOWROOM REFERENCE ABID BHAI (SUZUKI SHOWROOM REFERENCE ABID BHAI Site) with Total ₹10,000 and Balance ₹10,000.",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-23T00:51:37.219Z"
+    },
+    {
+      "id": "act-1797937256584",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T11:00:56.583Z",
+      "eventType": "SCAFFOLDING_PAYMENT_RECORDED",
+      "projectId": "proj-1797926759732",
+      "eventTitle": "Scaffolding Payment Recorded",
+      "eventDescription": "Received ₹7,000 against Scaffolding 1 (UPI). Project Balance: ₹0."
+    },
+    {
+      "id": "act-1797936683319",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:51:23.319Z",
+      "eventType": "DISMANTLING_RECONCILED",
+      "projectId": "proj-workdata-r210",
+      "eventTitle": "Materials Dismantled & Reconciled at Warehouse",
+      "eventDescription": "Dismantled and received at Indore Central Scaffolding Yard. Status: CLOSED. Clean closure."
+    },
+    {
+      "id": "act-1797936471623",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:47:51.619Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797936471621",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000617 created for VIRENDRA SARAF (VIRENDRA SARAF Site) with Total ₹0 and Balance ₹0."
+    },
+    {
+      "id": "act-1797936397456",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:46:37.456Z",
+      "eventType": "DISMANTLING_RECONCILED",
+      "projectId": "proj-workdata-r145",
+      "eventTitle": "Materials Dismantled & Reconciled at Warehouse",
+      "eventDescription": "Dismantled and received at Indore Central Scaffolding Yard. Status: CLOSED. Clean closure."
+    },
+    {
+      "id": "act-1797936237904",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:43:57.903Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797936237903",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000616 created for LATORIYA HOUSE (LATORIYA HOUSE) with Total ₹0 and Balance ₹0."
+    },
+    {
+      "id": "act-1797936122403",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:42:02.401Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797936122402",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000615 created for SAGAR GERANI (BASANTPURI 3 BANGLE) with Total ₹5,500 and Balance ₹5,500."
+    },
+    {
+      "id": "act-1797935686917",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:34:46.917Z",
+      "eventType": "DISMANTLING_RECONCILED",
+      "projectId": "proj-workdata-r174",
+      "eventTitle": "Materials Dismantled & Reconciled at Warehouse",
+      "eventDescription": "Dismantled and received at Indore Central Scaffolding Yard. Status: CLOSED. Clean closure."
+    },
+    {
+      "id": "act-1797935614981",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:33:34.981Z",
+      "eventType": "DISMANTLING_RECONCILED",
+      "projectId": "proj-workdata-r203",
+      "eventTitle": "Materials Dismantled & Reconciled at Warehouse",
+      "eventDescription": "Dismantled and received at Indore Central Scaffolding Yard. Status: CLOSED. Clean closure."
+    },
+    {
+      "id": "act-1797935283518",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T10:28:03.516Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797935283517",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000614 created for GOPAL JI ASHOK JI (UNITY ONE MALL) with Total ₹3,000 and Balance ₹0."
+    },
+    {
+      "id": "act-1797927718963",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T08:21:58.961Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797927718962",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000613 created for PRIDE HOTEL (BLACK ROCK) (PRIDE HOTEL (BLACK ROCK) Site) with Total ₹7,200 and Balance ₹7,200."
+    },
+    {
+      "id": "act-1797926759734",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T08:05:59.731Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797926759732",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000612 created for CA DHARMESH PARVECHA (CA DHARMESH PARVECHA Site) with Total ₹7,000 and Balance ₹7,000."
+    },
+    {
+      "id": "act-1797926545234",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T08:02:25.234Z",
+      "eventType": "DISMANTLING_RECONCILED",
+      "projectId": "proj-workdata-r199",
+      "eventTitle": "Materials Dismantled & Reconciled at Warehouse",
+      "eventDescription": "Dismantled and received at Indore Central Scaffolding Yard. Status: CLOSED. Clean closure."
+    },
+    {
+      "id": "act-1797926497914",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T08:01:37.914Z",
+      "eventType": "DISMANTLING_RECONCILED",
+      "projectId": "proj-workdata-r194",
+      "eventTitle": "Materials Dismantled & Reconciled at Warehouse",
+      "eventDescription": "Dismantled and received at Indore Central Scaffolding Yard. Status: CLOSED. Clean closure."
+    },
+    {
+      "id": "act-1797925654207",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-22T07:47:34.205Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797925654206",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000611 created for DINESH MAHESHWARI (DINESH MAHESHWARI Site) with Total ₹0 and Balance ₹0."
+    },
+    {
+      "id": "act-1797845511490",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-21T09:31:51.487Z",
+      "eventType": "PROJECT_CREATED",
+      "projectId": "proj-1797845511489",
+      "eventTitle": "Project Created",
+      "eventDescription": "Project AW-SCF-000610 created for SHAILENDRA JI (EMPIRE STATE) with Total ₹0 and Balance ₹0."
+    },
+    {
+      "id": "act-1797845039480",
+      "actorId": "usr-admin-01",
+      "actorName": "MAMA",
+      "createdAt": "2026-12-21T09:23:59.479Z",
+      "eventType": "SCAFFOLDING_PAYMENT_RECORDED",
+      "projectId": "proj-workdata-r205",
+      "eventTitle": "Financial – Payment Received",
+      "eventDescription": "Payment of ₹4,500 received through CASH. Project Balance: ₹0."
+    },
+    {
+      "id": "act-1797844900676",
+      "actorId": "usr-admin-01",
+      "actorName": "MAMA",
+      "createdAt": "2026-12-21T09:21:40.675Z",
+      "eventType": "SCAFFOLDING_PAYMENT_RECORDED",
+      "projectId": "proj-workdata-r208",
+      "eventTitle": "Financial – Payment Received",
+      "eventDescription": "Payment of ₹8,500 received through CASH. Project Balance: ₹0."
+    },
+    {
+      "id": "act-1797843080211",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-21T08:51:20.210Z",
+      "eventType": "RENTAL_EXTENDED",
+      "projectId": "proj-workdata-r177",
+      "eventTitle": "Rental Extended by 32 Days",
+      "eventDescription": "Effective removal date updated from 2026-12-18 to 2027-01-19 (Original: 2026-12-18). Extension Charge: ₹5,000, Payment Received: ₹0. Reason: Rental extension approved"
+    },
+    {
+      "id": "act-1797842986430",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-21T08:49:46.428Z",
+      "eventType": "RENTAL_EXTENDED",
+      "projectId": "proj-workdata-r142",
+      "eventTitle": "Rental Extended by 28 Days",
+      "eventDescription": "Effective removal date updated from 2026-12-05 to 2027-01-05 (Original: 2026-12-05). Extension Charge: ₹5,000, Payment Received: ₹0. Reason: Rental extension approved"
+    },
+    {
+      "id": "act-1797842918158",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-21T08:48:38.158Z",
+      "eventType": "SCAFFOLDING_PAYMENT_RECORDED",
+      "projectId": "proj-workdata-r211",
+      "eventTitle": "Financial – Payment Received",
+      "eventDescription": "Payment of ₹500 received through UPI. Project Balance: ₹500."
+    },
+    {
+      "id": "act-1797841006234",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-21T08:16:46.233Z",
+      "eventType": "RENTAL_EXTENDED",
+      "projectId": "proj-workdata-r178",
+      "eventTitle": "Rental Extended by 1 Day",
+      "eventDescription": "Effective removal date updated from 2027-01-19 to 2027-01-20 (Original: 2026-12-19). Extension Charge: ₹0, Payment Received: ₹0. Reason: Rental extension approved"
+    },
+    {
+      "id": "act-1797758952718",
+      "actorId": "usr-admin-01",
+      "actorName": "Ali/Abdeali(Admin)",
+      "createdAt": "2026-12-20T09:29:12.717Z",
+      "eventType": "SCAFFOLDING_PAYMENT_RECORDED",
+      "projectId": "proj-workdata-r211",
+      "eventTitle": "Financial – Payment Received",
+      "eventDescription": "Payment of ₹2,000 received through CASH. Project Balance: ₹1,000."
+    },
+    {
       "id": "act-1797679368184",
       "actorId": "usr-admin-01",
       "actorName": "Ali/Abdeali(Admin)",
@@ -48006,8 +49406,241 @@
     "lowStockThresholdDefault": 50,
     "extensionDurationMonthsDefault": 1
   },
-  "removalRequests": [],
-  "rentalExtensions": [],
+  "removalRequests": [
+    {
+      "id": "rmv-1797936683318",
+      "status": "RECONCILED",
+      "siteName": "LOTUS PARK",
+      "createdAt": "2026-12-22T10:51:23.318Z",
+      "projectId": "proj-workdata-r210",
+      "projectCode": "AW-SCF-000208",
+      "returnLines": [],
+      "teamMembers": "ALI",
+      "warehouseId": "wh-01",
+      "customerName": "Unknown Customer (Row 210)",
+      "supervisorId": "usr-admin-01",
+      "removalNumber": "RMV-2026-000006",
+      "warehouseName": "Indore Central Scaffolding Yard",
+      "supervisorName": "Ali/Abdeali(Admin)",
+      "warehouseReceiptAt": "2026-12-22T10:51:23.318Z",
+      "requestedRemovalDate": "2026-12-22",
+      "actualDismantlingDate": "2026-12-22"
+    },
+    {
+      "id": "rmv-1797936397456",
+      "status": "RECONCILED",
+      "siteName": "SARASWATI NAGAR",
+      "createdAt": "2026-12-22T10:46:37.456Z",
+      "projectId": "proj-workdata-r145",
+      "projectCode": "AW-SCF-000144",
+      "returnLines": [],
+      "teamMembers": "ALI",
+      "warehouseId": "wh-01",
+      "customerName": "RAGHU RAJ",
+      "supervisorId": "usr-admin-01",
+      "removalNumber": "RMV-2026-000005",
+      "warehouseName": "Indore Central Scaffolding Yard",
+      "supervisorName": "Ali/Abdeali(Admin)",
+      "warehouseReceiptAt": "2026-12-22T10:46:37.456Z",
+      "requestedRemovalDate": "2026-12-21",
+      "actualDismantlingDate": "2026-12-21"
+    },
+    {
+      "id": "rmv-1797935686917",
+      "status": "RECONCILED",
+      "siteName": "SCHEME NO.71",
+      "createdAt": "2026-12-22T10:34:46.917Z",
+      "projectId": "proj-workdata-r174",
+      "projectCode": "AW-SCF-000173",
+      "returnLines": [],
+      "teamMembers": "ABDEALI",
+      "warehouseId": "wh-01",
+      "customerName": "DEVENDRA JI",
+      "supervisorId": "usr-admin-01",
+      "removalNumber": "RMV-2026-000004",
+      "warehouseName": "Indore Central Scaffolding Yard",
+      "supervisorName": "Ali/Abdeali(Admin)",
+      "warehouseReceiptAt": "2026-12-22T10:34:46.917Z",
+      "requestedRemovalDate": "2026-12-21",
+      "actualDismantlingDate": "2026-12-21"
+    },
+    {
+      "id": "rmv-1797935614981",
+      "status": "RECONCILED",
+      "siteName": "HAIDERY A 44",
+      "createdAt": "2026-12-22T10:33:34.981Z",
+      "projectId": "proj-workdata-r203",
+      "projectCode": "AW-SCF-000201",
+      "returnLines": [],
+      "teamMembers": "ALI",
+      "warehouseId": "wh-01",
+      "customerName": "MAKHANA WALA",
+      "supervisorId": "usr-admin-01",
+      "removalNumber": "RMV-2026-000003",
+      "warehouseName": "Indore Central Scaffolding Yard",
+      "supervisorName": "Ali/Abdeali(Admin)",
+      "warehouseReceiptAt": "2026-12-22T10:33:34.981Z",
+      "requestedRemovalDate": "2026-12-19",
+      "actualDismantlingDate": "2026-12-19"
+    },
+    {
+      "id": "rmv-1797926545233",
+      "status": "RECONCILED",
+      "siteName": "COUNTY WOK",
+      "createdAt": "2026-12-22T08:02:25.233Z",
+      "projectId": "proj-workdata-r199",
+      "projectCode": "AW-SCF-000197",
+      "returnLines": [],
+      "teamMembers": "ALI",
+      "warehouseId": "wh-01",
+      "customerName": "SANDEEP MAHESHWARI",
+      "supervisorId": "usr-admin-01",
+      "removalNumber": "RMV-2026-000002",
+      "warehouseName": "Indore Central Scaffolding Yard",
+      "supervisorName": "Ali/Abdeali(Admin)",
+      "warehouseReceiptAt": "2026-12-22T08:02:25.233Z",
+      "requestedRemovalDate": "2026-12-18",
+      "actualDismantlingDate": "2026-12-18"
+    },
+    {
+      "id": "rmv-1797926497914",
+      "status": "RECONCILED",
+      "siteName": "COUNTY WOK",
+      "createdAt": "2026-12-22T08:01:37.914Z",
+      "projectId": "proj-workdata-r194",
+      "projectCode": "AW-SCF-000192",
+      "returnLines": [],
+      "teamMembers": "ALI",
+      "warehouseId": "wh-01",
+      "customerName": "SANDEEP MAHESHWARI",
+      "supervisorId": "usr-admin-01",
+      "removalNumber": "RMV-2026-000001",
+      "warehouseName": "Indore Central Scaffolding Yard",
+      "supervisorName": "Ali/Abdeali(Admin)",
+      "warehouseReceiptAt": "2026-12-22T08:01:37.914Z",
+      "requestedRemovalDate": "2026-12-18",
+      "actualDismantlingDate": "2026-12-18"
+    }
+  ],
+  "rentalExtensions": [
+    {
+      "id": "ext-1797843080211-325",
+      "endDate": "2027-01-19",
+      "createdAt": "2026-12-21T08:51:20.210Z",
+      "createdBy": "usr-admin-01",
+      "projectId": "proj-workdata-r177",
+      "startDate": "2026-12-18",
+      "approvedAt": "2026-12-21T08:51:20.210Z",
+      "approvedBy": "usr-admin-01",
+      "creatorName": "Ali/Abdeali(Admin)",
+      "projectCode": "AW-SCF-000176",
+      "approverName": "Ali/Abdeali(Admin)",
+      "balanceAmount": 5000,
+      "extensionUnit": "DAYS",
+      "approvalStatus": "APPROVED",
+      "durationMonths": 2,
+      "extensionValue": 32,
+      "extensionAmount": 5000,
+      "extensionNumber": "EXT-2026-000003",
+      "extensionReason": "Rental extension approved",
+      "paymentReceived": 0,
+      "newRentalEndDate": "2027-01-19",
+      "additionalCharges": 5000,
+      "scaffoldingCharges": [
+        {
+          "charge": 5000,
+          "scaffoldingId": "project-default",
+          "scaffoldingLabel": "Project Rental"
+        }
+      ],
+      "originalRentalEndDate": "2026-12-18",
+      "previousRentalEndDate": "2026-12-18",
+      "selectedScaffoldingIds": [
+        "project-default"
+      ],
+      "selectedScaffoldingLabels": [
+        "Project Rental"
+      ]
+    },
+    {
+      "id": "ext-1797842986430-119",
+      "endDate": "2027-01-05",
+      "createdAt": "2026-12-21T08:49:46.428Z",
+      "createdBy": "usr-admin-01",
+      "projectId": "proj-workdata-r142",
+      "startDate": "2026-12-05",
+      "approvedAt": "2026-12-21T08:49:46.428Z",
+      "approvedBy": "usr-admin-01",
+      "creatorName": "Ali/Abdeali(Admin)",
+      "projectCode": "AW-SCF-000141",
+      "approverName": "Ali/Abdeali(Admin)",
+      "balanceAmount": 5000,
+      "extensionUnit": "DAYS",
+      "approvalStatus": "APPROVED",
+      "durationMonths": 1,
+      "extensionValue": 28,
+      "extensionAmount": 5000,
+      "extensionNumber": "EXT-2026-000002",
+      "extensionReason": "Rental extension approved",
+      "paymentReceived": 0,
+      "newRentalEndDate": "2027-01-05",
+      "additionalCharges": 5000,
+      "scaffoldingCharges": [
+        {
+          "charge": 5000,
+          "scaffoldingId": "project-default",
+          "scaffoldingLabel": "Project Rental"
+        }
+      ],
+      "originalRentalEndDate": "2026-12-05",
+      "previousRentalEndDate": "2026-12-05",
+      "selectedScaffoldingIds": [
+        "project-default"
+      ],
+      "selectedScaffoldingLabels": [
+        "Project Rental"
+      ]
+    },
+    {
+      "id": "ext-1797841006234-252",
+      "endDate": "2027-01-20",
+      "createdAt": "2026-12-21T08:16:46.233Z",
+      "createdBy": "usr-admin-01",
+      "projectId": "proj-workdata-r178",
+      "startDate": "2027-01-19",
+      "approvedAt": "2026-12-21T08:16:46.233Z",
+      "approvedBy": "usr-admin-01",
+      "creatorName": "Ali/Abdeali(Admin)",
+      "projectCode": "AW-SCF-000177",
+      "approverName": "Ali/Abdeali(Admin)",
+      "balanceAmount": 0,
+      "extensionUnit": "DAYS",
+      "approvalStatus": "APPROVED",
+      "durationMonths": 1,
+      "extensionValue": 1,
+      "extensionAmount": 0,
+      "extensionNumber": "EXT-2026-000001",
+      "extensionReason": "Rental extension approved",
+      "paymentReceived": 0,
+      "newRentalEndDate": "2027-01-20",
+      "additionalCharges": 0,
+      "scaffoldingCharges": [
+        {
+          "charge": 0,
+          "scaffoldingId": "project-default",
+          "scaffoldingLabel": "Project Rental"
+        }
+      ],
+      "originalRentalEndDate": "2026-12-19",
+      "previousRentalEndDate": "2027-01-19",
+      "selectedScaffoldingIds": [
+        "project-default"
+      ],
+      "selectedScaffoldingLabels": [
+        "Project Rental"
+      ]
+    }
+  ],
   "shiftingRequests": [],
   "accountingPeriods": [
     {
@@ -48124,133 +49757,133 @@
   "rentalExpiryReminders": [
     {
       "id": "rem-exp-1797964214403-272",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "7_DAYS",
       "projectId": "proj-workdata-r193",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000191",
       "removalDate": "2026-12-30",
-      "milestone": "7_DAYS",
       "remainingDays": 7,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214403-329",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214403-329"
     },
     {
       "id": "rem-exp-1797964214402-146",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "4_DAYS",
       "projectId": "proj-workdata-r192",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000190",
       "removalDate": "2026-12-27",
-      "milestone": "4_DAYS",
       "remainingDays": 4,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214402-761",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214402-761"
     },
     {
       "id": "rem-exp-1797964214402-589",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "2_DAYS",
       "projectId": "proj-workdata-r188",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000187",
       "removalDate": "2026-12-25",
-      "milestone": "2_DAYS",
       "remainingDays": 2,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214402-611",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214402-611"
     },
     {
       "id": "rem-exp-1797964214401-400",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "0_DAYS",
       "projectId": "proj-workdata-r184",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000183",
       "removalDate": "2026-12-23",
-      "milestone": "0_DAYS",
       "remainingDays": 0,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214401-913",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214401-913"
     },
     {
       "id": "rem-exp-1797964214400-375",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "OVERDUE",
       "projectId": "proj-workdata-r182",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000181",
       "removalDate": "2026-12-22",
-      "milestone": "OVERDUE",
       "remainingDays": -1,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214400-223",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214400-223"
     },
     {
       "id": "rem-exp-1797964214399-586",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "6_DAYS",
       "projectId": "proj-workdata-r169",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000168",
       "removalDate": "2026-12-29",
-      "milestone": "6_DAYS",
       "remainingDays": 6,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214398-496",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214398-496"
     },
     {
       "id": "rem-exp-1797964214397-696",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "6_DAYS",
       "projectId": "proj-workdata-r150",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000149",
       "removalDate": "2026-12-29",
-      "milestone": "6_DAYS",
       "remainingDays": 6,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214397-963",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214397-963"
     },
     {
       "id": "rem-exp-1797964214396-182",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "7_DAYS",
       "projectId": "proj-workdata-r134",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000133",
       "removalDate": "2026-12-30",
-      "milestone": "7_DAYS",
       "remainingDays": 7,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214395-582",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214395-582"
     },
     {
       "id": "rem-exp-1797964214395-785",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "OVERDUE",
       "projectId": "proj-workdata-r119",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000118",
       "removalDate": "2026-12-22",
-      "milestone": "OVERDUE",
       "remainingDays": -1,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214395-234",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214395-234"
     },
     {
       "id": "rem-exp-1797964214395-953",
+      "sentAt": "2026-12-22T18:30:13.016Z",
+      "status": "SENT",
+      "createdAt": "2026-12-22T18:30:13.016Z",
+      "milestone": "5_DAYS",
       "projectId": "proj-workdata-r109",
+      "updatedAt": "2026-12-22T18:30:13.016Z",
       "projectCode": "AW-SCF-000108",
       "removalDate": "2026-12-28",
-      "milestone": "5_DAYS",
       "remainingDays": 5,
-      "status": "SENT",
-      "notificationId": "notif-exp-1797964214394-988",
-      "sentAt": "2026-12-22T18:30:13.016Z",
-      "createdAt": "2026-12-22T18:30:13.016Z",
-      "updatedAt": "2026-12-22T18:30:13.016Z"
+      "notificationId": "notif-exp-1797964214394-988"
     },
     {
       "id": "rem-exp-1797911782776-979",

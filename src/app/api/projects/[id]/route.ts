@@ -540,11 +540,19 @@ export async function PATCH(
             if (rec > amt) {
               throw new Error(`${it.label || `Scaffolding ${idx + 1}`}: Received Amount cannot exceed Scaffolding Amount.`);
             }
+            const w = it.width !== undefined && it.width !== null ? Math.max(0, Number(it.width) || 0) : existingItem.width;
+            const d = it.depth !== undefined && it.depth !== null ? Math.max(0, Number(it.depth) || 0) : existingItem.depth;
+            const h = it.height !== undefined && it.height !== null ? Math.max(0, Number(it.height) || 0) : existingItem.height;
+            const u = it.unit === 'METERS' ? 'METERS' : it.unit === 'FEET' ? 'FEET' : (existingItem.unit || 'FEET');
             return {
               ...existingItem,
               id: it.id || `scf-${Date.now()}-${idx + 1}`,
               scaffoldingNumber: it.scaffoldingNumber || existingItem.scaffoldingNumber || idx + 1,
               label: it.label || existingItem.label || `Scaffolding ${idx + 1}`,
+              width: w,
+              depth: d,
+              height: h,
+              unit: u,
               amount: amt,
               receivedAmount: rec,
               balanceAmount: Math.round((amt - rec) * 100) / 100,

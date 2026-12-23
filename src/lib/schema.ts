@@ -425,6 +425,7 @@ export interface Project {
   projectColor?: ProjectColor;
   isPaymentDefault?: boolean;
   hasMissingMaterial?: boolean;
+  outgoingPayments?: OutgoingPaymentTransaction[];
   excelRefId?: string;
   manualVerificationRequired?: boolean;
   manualVerificationReason?: string;
@@ -472,6 +473,10 @@ export interface ScaffoldingFinancialItem {
   id: string;
   scaffoldingNumber: number;
   label: string;
+  width?: number;
+  depth?: number;
+  height?: number;
+  unit?: 'FEET' | 'METERS';
   amount: number;
   receivedAmount: number;
   balanceAmount: number;
@@ -501,6 +506,29 @@ export interface ScaffoldingFinancialItem {
 
 export type ScaffoldingPaymentMode = 'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER';
 export type ScaffoldingPaymentCategory = 'SCAFFOLDING' | 'BUFFER_PERIOD' | 'EXTEND_RENTAL';
+
+export interface OutgoingPaymentTransaction {
+  id: string;
+  projectId: string;
+  recipientName: string;
+  recipientId?: string;
+  amount: number;
+  paymentDate: string;
+  paymentMode: ScaffoldingPaymentMode;
+  transactionReference?: string;
+  purpose: string;
+  attachmentUrl?: string;
+  attachmentName?: string;
+  givenById: string;
+  givenByName: string;
+  clientRequestId?: string;
+  isVoided?: boolean;
+  voidedAt?: string;
+  voidedBy?: string;
+  voidReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 export interface ScaffoldingBufferRecord {
   id: string;

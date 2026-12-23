@@ -1298,6 +1298,26 @@ export default function CustomersPage() {
                                     {proj.installationDate ? formatDate(proj.installationDate) : 'N/A'} → {proj.removalDate ? formatDate(proj.removalDate) : 'N/A'}
                                     {proj.supervisorName ? ` • ${proj.supervisorName}` : ''}
                                   </div>
+                                  {Array.isArray(proj.scaffoldingItems) && proj.scaffoldingItems.length > 0 && (
+                                    <div className="flex flex-wrap gap-1 mt-1">
+                                      {proj.scaffoldingItems.map((item, idx) => {
+                                        const hasDims =
+                                          typeof item.width === 'number' &&
+                                          typeof item.depth === 'number' &&
+                                          typeof item.height === 'number';
+                                        const unitLbl = item.unit === 'METERS' ? 'm' : 'ft';
+                                        return (
+                                          <span
+                                            key={item.id || idx}
+                                            className="px-1.5 py-0.5 rounded bg-[#f4ede2] border border-[#e2d4c0] text-[9px] font-mono text-[#4d301c]"
+                                          >
+                                            S{item.scaffoldingNumber || idx + 1}:{' '}
+                                            {hasDims ? `${item.width}×${item.depth}×${item.height} ${unitLbl}` : 'Not Available'}
+                                          </span>
+                                        );
+                                      })}
+                                    </div>
+                                  )}
                                 </div>
                                 <div className="text-right font-mono shrink-0">
                                   <div className="font-bold text-[#24160c]">{formatINR(agreed)}</div>

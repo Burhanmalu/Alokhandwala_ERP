@@ -675,6 +675,10 @@ export class ProjectService {
       id: string;
       scaffoldingNumber: number;
       label: string;
+      width?: number;
+      depth?: number;
+      height?: number;
+      unit?: 'FEET' | 'METERS';
       amount: number;
       receivedAmount: number;
       balanceAmount?: number;
@@ -709,10 +713,17 @@ export class ProjectService {
         if (rec > amt) {
           throw new Error(`${item.label || `Scaffolding ${idx + 1}`}: Received Amount cannot exceed Scaffolding Amount.`);
         }
+        const w = item.width !== undefined && item.width !== null ? Math.max(0, Number(item.width) || 0) : undefined;
+        const d = item.depth !== undefined && item.depth !== null ? Math.max(0, Number(item.depth) || 0) : undefined;
+        const h = item.height !== undefined && item.height !== null ? Math.max(0, Number(item.height) || 0) : undefined;
         return {
           id: item.id || `scf-${Date.now()}-${idx + 1}`,
           scaffoldingNumber: item.scaffoldingNumber || idx + 1,
           label: item.label || `Scaffolding ${idx + 1}`,
+          width: w,
+          depth: d,
+          height: h,
+          unit: item.unit === 'METERS' ? ('METERS' as const) : ('FEET' as const),
           amount: amt,
           receivedAmount: rec,
           balanceAmount: Math.round((amt - rec) * 100) / 100,

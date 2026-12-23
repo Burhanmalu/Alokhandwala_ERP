@@ -126,6 +126,10 @@ export function ProjectFormModal({
       id: string;
       scaffoldingNumber: number;
       label: string;
+      widthInput: string;
+      depthInput: string;
+      heightInput: string;
+      unit: 'FEET' | 'METERS';
       amountInput: string;
       receivedInput: string;
       hasPaymentHistory?: boolean;
@@ -135,6 +139,10 @@ export function ProjectFormModal({
       id: `scf-${Date.now()}-1`,
       scaffoldingNumber: 1,
       label: 'Scaffolding 1',
+      widthInput: '',
+      depthInput: '',
+      heightInput: '',
+      unit: 'FEET',
       amountInput: '0',
       receivedInput: '0',
       hasPaymentHistory: false,
@@ -239,6 +247,10 @@ export function ProjectFormModal({
         id: `scf-${Date.now()}-1`,
         scaffoldingNumber: 1,
         label: 'Scaffolding 1',
+        widthInput: '',
+        depthInput: '',
+        heightInput: '',
+        unit: 'FEET',
         amountInput: '0',
         receivedInput: '0',
         hasPaymentHistory: false,
@@ -328,6 +340,10 @@ export function ProjectFormModal({
             id: it.id,
             scaffoldingNumber: it.scaffoldingNumber || idx + 1,
             label: it.label || `Scaffolding ${idx + 1}`,
+            widthInput: it.width !== undefined && it.width !== null ? String(it.width) : '',
+            depthInput: it.depth !== undefined && it.depth !== null ? String(it.depth) : '',
+            heightInput: it.height !== undefined && it.height !== null ? String(it.height) : '',
+            unit: it.unit === 'METERS' ? 'METERS' : 'FEET',
             amountInput: String(it.amount ?? 0),
             receivedInput: String(it.receivedAmount ?? 0),
             hasPaymentHistory:
@@ -421,6 +437,10 @@ export function ProjectFormModal({
           id: `scf-${Date.now()}-${i}-${Math.random().toString(36).slice(2, 6)}`,
           scaffoldingNumber: i,
           label: `Scaffolding ${i}`,
+          widthInput: '',
+          depthInput: '',
+          heightInput: '',
+          unit: 'FEET',
           amountInput: '0',
           receivedInput: '0',
           hasPaymentHistory: false,
@@ -440,7 +460,12 @@ export function ProjectFormModal({
     }
 
     const hasEnteredAmounts = removed.some(
-      (c) => Number(c.amountInput) > 0 || Number(c.receivedInput) > 0
+      (c) =>
+        Number(c.amountInput) > 0 ||
+        Number(c.receivedInput) > 0 ||
+        Number(c.widthInput) > 0 ||
+        Number(c.depthInput) > 0 ||
+        Number(c.heightInput) > 0
     );
     if (hasEnteredAmounts && !confirmedShrink) {
       setPendingShrinkCount(safeCount);
@@ -742,6 +767,10 @@ export function ProjectFormModal({
                     id: c.id,
                     scaffoldingNumber: c.scaffoldingNumber,
                     label: c.label,
+                    width: c.widthInput.trim() !== '' ? Math.max(0, Number(c.widthInput) || 0) : undefined,
+                    depth: c.depthInput.trim() !== '' ? Math.max(0, Number(c.depthInput) || 0) : undefined,
+                    height: c.heightInput.trim() !== '' ? Math.max(0, Number(c.heightInput) || 0) : undefined,
+                    unit: c.unit,
                     amount: amt,
                     receivedAmount: rec,
                     balanceAmount: Math.round((amt - rec) * 100) / 100,
@@ -804,6 +833,10 @@ export function ProjectFormModal({
                     id: c.id,
                     scaffoldingNumber: c.scaffoldingNumber,
                     label: c.label,
+                    width: c.widthInput.trim() !== '' ? Math.max(0, Number(c.widthInput) || 0) : undefined,
+                    depth: c.depthInput.trim() !== '' ? Math.max(0, Number(c.depthInput) || 0) : undefined,
+                    height: c.heightInput.trim() !== '' ? Math.max(0, Number(c.heightInput) || 0) : undefined,
+                    unit: c.unit,
                     amount: amt,
                     receivedAmount: rec,
                     balanceAmount: Math.round((amt - rec) * 100) / 100,
@@ -1724,6 +1757,85 @@ export function ProjectFormModal({
                         >
                           Bal: {formatINR(cardBal, cardBal % 1 !== 0)}
                         </span>
+                      </div>
+
+                      {/* Individual Dimensions per Scaffolding Unit */}
+                      <div className="grid grid-cols-4 gap-1.5">
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#574830] mb-0.5">
+                            W ({card.unit === 'METERS' ? 'm' : 'ft'})
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                            value={card.widthInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setScaffoldingCards((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, widthInput: val } : item))
+                              );
+                            }}
+                            className="w-full px-2 py-1.5 bg-white border border-[#d6c7b2] rounded font-mono text-[#24160c] text-xs focus:border-[#8f6541] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#574830] mb-0.5">
+                            D ({card.unit === 'METERS' ? 'm' : 'ft'})
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                            value={card.depthInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setScaffoldingCards((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, depthInput: val } : item))
+                              );
+                            }}
+                            className="w-full px-2 py-1.5 bg-white border border-[#d6c7b2] rounded font-mono text-[#24160c] text-xs focus:border-[#8f6541] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#574830] mb-0.5">
+                            H ({card.unit === 'METERS' ? 'm' : 'ft'})
+                          </label>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            placeholder="0"
+                            value={card.heightInput}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setScaffoldingCards((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, heightInput: val } : item))
+                              );
+                            }}
+                            className="w-full px-2 py-1.5 bg-white border border-[#d6c7b2] rounded font-mono text-[#24160c] text-xs focus:border-[#8f6541] focus:outline-none"
+                          />
+                        </div>
+                        <div>
+                          <label className="block text-[10px] font-semibold text-[#574830] mb-0.5">
+                            Unit
+                          </label>
+                          <select
+                            value={card.unit}
+                            onChange={(e) => {
+                              const nextUnit = e.target.value === 'METERS' ? 'METERS' : 'FEET';
+                              setScaffoldingCards((prev) =>
+                                prev.map((item, i) => (i === idx ? { ...item, unit: nextUnit } : item))
+                              );
+                            }}
+                            className="w-full px-1.5 py-1.5 bg-white border border-[#d6c7b2] rounded text-[#24160c] text-[11px] font-semibold focus:border-[#8f6541] focus:outline-none"
+                          >
+                            <option value="FEET">ft</option>
+                            <option value="METERS">m</option>
+                          </select>
+                        </div>
                       </div>
 
                       <div className="grid grid-cols-2 gap-2">
