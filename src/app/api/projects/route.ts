@@ -123,6 +123,7 @@ export async function POST(req: NextRequest) {
         paymentReceived: validated.paymentReceived,
         scaffoldingCount: validated.scaffoldingCount,
         scaffoldingItems: validated.scaffoldingItems,
+        isWheelScaffolding: validated.isWheelScaffolding,
         remark: validated.remark,
         followUpDate: validated.followUpDate,
         followUpNotes: validated.followUpNotes,

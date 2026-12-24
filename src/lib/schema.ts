@@ -377,6 +377,7 @@ export interface Project {
   openingPaymentReceived?: number;
   paymentStatus?: 'UNPAID' | 'PARTIALLY_PAID' | 'PAID';
   balanceAmount?: number;
+  isWheelScaffolding?: boolean;
   scaffoldingCount?: number;
   scaffoldingItems?: ScaffoldingFinancialItem[];
   vehicleCharges?: number;

@@ -120,6 +120,7 @@ export function ProjectFormModal({
   const [removalDate, setRemovalDate] = useState('');
 
   // Section C: Scaffolding-wise Financial Details & Vehicle Charges
+  const [isWheelScaffolding, setIsWheelScaffolding] = useState(false);
   const [scaffoldingCountInput, setScaffoldingCountInput] = useState<string>('1');
   const [scaffoldingCards, setScaffoldingCards] = useState<
     Array<{
@@ -241,6 +242,7 @@ export function ProjectFormModal({
     setRemovalDate('');
     setTotalAmountInput('0');
     setPaymentReceivedInput('0');
+    setIsWheelScaffolding(false);
     setScaffoldingCountInput('1');
     setScaffoldingCards([
       {
@@ -330,6 +332,7 @@ export function ProjectFormModal({
         editingProject.paymentReceived ?? editingProject.advancePaidAmount ?? 0;
       setTotalAmountInput(String(tAmt));
       setPaymentReceivedInput(String(pRec));
+      setIsWheelScaffolding(Boolean(editingProject.isWheelScaffolding));
 
       const existingItems = editingProject.scaffoldingItems || [];
       const activePayments = (editingProject.scaffoldingPayments || []).filter((p) => !p.isReversed);
@@ -758,6 +761,7 @@ export function ProjectFormModal({
             totalAmount,
             paymentReceived,
             balanceAmount,
+            isWheelScaffolding,
             scaffoldingCount: scaffoldingCards.length,
             scaffoldingItems: hasScaffoldingMode
               ? scaffoldingCards.map((c) => {
@@ -824,6 +828,7 @@ export function ProjectFormModal({
             totalAmount,
             paymentReceived,
             balanceAmount,
+            isWheelScaffolding,
             scaffoldingCount: scaffoldingCards.length,
             scaffoldingItems: hasScaffoldingMode
               ? scaffoldingCards.map((c) => {
@@ -1706,6 +1711,25 @@ export function ProjectFormModal({
               <p className="text-[10px] text-[#7d6553] mt-1">
                 Enter the number of scaffolding units installed at this site to manage each unit&apos;s finances independently.
               </p>
+            </div>
+
+            <div className="pt-1">
+              <label className="inline-flex items-start gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  checked={isWheelScaffolding}
+                  onChange={(e) => setIsWheelScaffolding(e.target.checked)}
+                  className="mt-0.5 h-4 w-4 rounded border-[#c7b49b] text-[#24160c] focus:ring-[#8f6541] cursor-pointer"
+                />
+                <span>
+                  <span className="block font-semibold text-[#24160c]">
+                    Wheel Scaffolding
+                  </span>
+                  <span className="block text-[11px] text-[#7d6553]">
+                    Tick this option if this project uses wheel scaffolding. Leave unchecked for normal scaffolding.
+                  </span>
+                </span>
+              </label>
             </div>
 
             {pendingShrinkCount !== null && (

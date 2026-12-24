@@ -421,6 +421,7 @@ export const addProjectSchema = z.object({
   totalAmount: z.coerce.number().min(0, 'Total amount cannot be negative').default(0),
   paymentReceived: z.coerce.number().min(0, 'Payment received cannot be negative').default(0),
   balanceAmount: z.coerce.number().min(0).optional(),
+  isWheelScaffolding: z.boolean().optional(),
   scaffoldingCount: z.coerce.number().int().min(0).optional(),
   scaffoldingItems: z.array(scaffoldingFinancialItemSchema).optional(),
   vehicleCharges: z.coerce.number().min(0, 'Vehicle charges cannot be negative').default(0),

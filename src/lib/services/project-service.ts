@@ -670,6 +670,7 @@ export class ProjectService {
     removalDate?: string;
     totalAmount: number;
     paymentReceived: number;
+    isWheelScaffolding?: boolean;
     scaffoldingCount?: number;
     scaffoldingItems?: Array<{
       id: string;
@@ -944,6 +945,7 @@ export class ProjectService {
         balanceAmount,
         advancePaidAmount: paymentReceived,
         completionDueAmount: balanceAmount,
+        isWheelScaffolding: Boolean(data.isWheelScaffolding),
         scaffoldingCount: normalizedScaffolding.length > 0 ? normalizedScaffolding.length : (data.scaffoldingCount || undefined),
         scaffoldingItems: normalizedScaffolding.length > 0 ? normalizedScaffolding : undefined,
         scaffoldingPayments: initialScaffoldingPayments.length > 0

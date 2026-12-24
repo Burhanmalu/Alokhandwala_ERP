@@ -1325,6 +1325,11 @@ export default function ProjectWorkspacePage({
                 <span>{colorInfo.shortLabel}</span>
               </span>
             )}
+            {project.isWheelScaffolding === true && (
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold bg-[#f7f2eb] text-[#4d301c] border border-[#d6c7b2]">
+                Wheel Scaffolding
+              </span>
+            )}
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs border ${remainingDaysInfo.severity === 'danger' || remainingDaysInfo.severity === 'overdue'
                   ? 'font-bold shadow-2xs'

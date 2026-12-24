@@ -583,6 +583,9 @@ export async function PATCH(
           });
           proj.scaffoldingCount = (proj.scaffoldingItems || []).length;
         }
+        if (body.isWheelScaffolding !== undefined) {
+          proj.isWheelScaffolding = Boolean(body.isWheelScaffolding);
+        }
 
         const summary = proj.scaffoldingItems && proj.scaffoldingItems.length > 0
           ? computeProjectFinancialSummary(proj)

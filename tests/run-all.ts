@@ -24,6 +24,7 @@ import { runGlobalElevationAreaFormulaTests } from './global-elevation-area-form
 import { runAddProjectDirectoryTests } from './add-project-directory.test';
 import { runChallanManagementTests } from './challan-management.test';
 import { runApiAuthSecurityTests } from './api-auth-security.test';
+import { runWheelScaffoldingTests } from './wheel-scaffolding.test';
 
 async function main() {
   // Clean up isolated test database before test execution to ensure fresh baseline
@@ -54,6 +55,7 @@ async function main() {
   await runAddProjectDirectoryTests();
   await runChallanManagementTests();
   await runApiAuthSecurityTests();
+  await runWheelScaffoldingTests();
 
   // Clean up isolated test database after test execution
   try {
