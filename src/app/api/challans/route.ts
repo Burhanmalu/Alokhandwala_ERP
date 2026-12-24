@@ -3,11 +3,15 @@ import { dbStore } from '@/lib/db/store';
 import { ChallanService } from '@/lib/services/challan-service';
 import { challanUpsertSchema } from '@/lib/validations';
 import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'CHALLAN_VIEW' });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search')?.toLowerCase().trim();
@@ -53,6 +57,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'CHALLAN_CREATE' });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const validated = challanUpsertSchema.parse(body);
 

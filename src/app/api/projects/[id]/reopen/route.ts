@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { ProjectService } from '@/lib/services/project-service';
 import { ProjectStatus } from '@/lib/schema';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -9,10 +10,13 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'PROJECT_REOPEN' });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json().catch(() => ({}));
-    const actorId = String(body.actorId || '').trim();
-    const actorName = String(body.actorName || 'Admin').trim();
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
 
     if (!actorId) {
       return NextResponse.json(

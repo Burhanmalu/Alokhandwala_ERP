@@ -23,6 +23,7 @@ import { runQuotationPricingSyncTests } from './quotation-pricing-sync.test';
 import { runGlobalElevationAreaFormulaTests } from './global-elevation-area-formula.test';
 import { runAddProjectDirectoryTests } from './add-project-directory.test';
 import { runChallanManagementTests } from './challan-management.test';
+import { runApiAuthSecurityTests } from './api-auth-security.test';
 
 async function main() {
   // Clean up isolated test database before test execution to ensure fresh baseline
@@ -52,6 +53,7 @@ async function main() {
   await runGlobalElevationAreaFormulaTests();
   await runAddProjectDirectoryTests();
   await runChallanManagementTests();
+  await runApiAuthSecurityTests();
 
   // Clean up isolated test database after test execution
   try {

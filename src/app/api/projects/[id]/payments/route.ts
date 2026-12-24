@@ -9,6 +9,7 @@ import {
 import { ReminderService } from '@/lib/services/reminder-service';
 import { ScaffoldingPaymentMode, ScaffoldingPaymentTransaction } from '@/lib/schema';
 import { classifyDbError } from '@/lib/db/postgres';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -64,6 +65,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'BILLING_RECORD_PAYMENT' });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
 
@@ -75,8 +79,8 @@ export async function POST(
     const transactionReference = body.transactionReference ? String(body.transactionReference).trim() : undefined;
     const remarks = body.remarks ? String(body.remarks).trim() : undefined;
     const clientRequestId = body.clientRequestId ? String(body.clientRequestId).trim() : undefined;
-    const actorId = String(body.actorId || 'usr-admin-01');
-    const actorName = String(body.actorName || 'Admin');
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
 
     if (!scaffoldingId) {
       return NextResponse.json(
@@ -398,12 +402,15 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN'] });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
     const paymentId = String(body.paymentId || '').trim();
     const reversalReason = String(body.reversalReason || 'Payment entry reversed by authorized user').trim();
-    const actorId = String(body.actorId || 'usr-admin-01');
-    const actorName = String(body.actorName || 'Admin');
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
 
     if (!paymentId) {
       return NextResponse.json({ success: false, error: 'paymentId is required.' }, { status: 400 });

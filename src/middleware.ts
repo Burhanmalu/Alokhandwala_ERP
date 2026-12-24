@@ -1,32 +1,68 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { SESSION_COOKIE_NAME, verifySessionToken } from '@/lib/auth/session';
 
-export function middleware(request: NextRequest) {
+const PUBLIC_API_PATHS = new Set([
+  '/api/auth/login',
+  '/api/auth/logout',
+  '/api/health/db',
+]);
+
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Allow static files, api routes, and next internal files
+  // Allow Next.js internal and static asset files
   if (
     pathname.startsWith('/_next') ||
-    pathname.startsWith('/api') ||
     pathname.includes('.') ||
     pathname.startsWith('/favicon.ico')
   ) {
     return NextResponse.next();
   }
 
-  const session = request.cookies.get('alokhandwala_session')?.value;
+  // Allow public auth & health endpoints
+  if (PUBLIC_API_PATHS.has(pathname)) {
+    return NextResponse.next();
+  }
 
-  // Always allow accessing the login page (client login/page.tsx handles redirect if active session exists)
+  // Allow Vercel Cron / authorized cron invocations with CRON_SECRET
+  if (pathname === '/api/cron/reminders') {
+    const authHeader = request.headers.get('authorization');
+    const cronSecret = process.env.CRON_SECRET;
+    if (cronSecret && authHeader === `Bearer ${cronSecret}`) {
+      return NextResponse.next();
+    }
+  }
+
+  const rawToken = request.cookies.get(SESSION_COOKIE_NAME)?.value;
+  const session = await verifySessionToken(rawToken);
+
+  // Protect all /api/* routes server-side
+  if (pathname.startsWith('/api')) {
+    if (!session) {
+      return NextResponse.json(
+        { success: false, error: 'Authentication required. Please log in.' },
+        { status: 401 }
+      );
+    }
+    return NextResponse.next();
+  }
+
+  // Always allow accessing the login page
   if (pathname === '/login') {
     return NextResponse.next();
   }
 
-  // If not authenticated, redirect to login page immediately
+  // Redirect unauthenticated page requests to /login
   if (!session) {
     const loginUrl = new URL('/login', request.url);
     if (pathname !== '/') {
       loginUrl.searchParams.set('redirect', pathname);
     }
-    return NextResponse.redirect(loginUrl);
+    const res = NextResponse.redirect(loginUrl);
+    if (rawToken) {
+      res.cookies.delete(SESSION_COOKIE_NAME);
+    }
+    return res;
   }
 
   return NextResponse.next();

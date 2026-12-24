@@ -5,6 +5,7 @@ import { dbStore, DatabaseState } from '@/lib/db/store';
 import { classifyDbError } from '@/lib/db/postgres';
 import { ProjectService } from '@/lib/services/project-service';
 import { ReminderService } from '@/lib/services/reminder-service';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 import {
   calculateScaffoldingArea,
   calculateRentalDurationBreakdown,
@@ -38,6 +39,9 @@ export async function GET(
 ) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced(false, PROJECT_DETAIL_SLICES);
     const { id } = await params;
     let project = dbStore.getProjects().find(p => p.id === id || p.projectCode === id);
@@ -95,8 +99,25 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
+
+    // Financial price/payment edits are restricted to ADMIN and ACCOUNTANT
+    const isFinancialEdit =
+      body.totalAmount !== undefined ||
+      body.agreedProjectPrice !== undefined ||
+      body.paymentReceived !== undefined ||
+      body.balanceAmount !== undefined ||
+      body.scaffoldingItems !== undefined;
+    if (isFinancialEdit && !['ADMIN', 'ACCOUNTANT'].includes(auth.user.role)) {
+      return NextResponse.json(
+        { success: false, error: 'Forbidden: Only Admin or Accountant can modify financial records.' },
+        { status: 403 }
+      );
+    }
 
     if (body.targetStatus) {
       const updated = await ProjectService.transitionStatus(
@@ -696,13 +717,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN'] });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
-    let actorId = 'usr-admin-01';
-    let actorName = 'Administrator';
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
     try {
-      const body = await req.json();
-      if (body?.actorId) actorId = body.actorId;
-      if (body?.actorName) actorName = body.actorName;
+      await req.json();
     } catch {
       // Optional DELETE body
     }

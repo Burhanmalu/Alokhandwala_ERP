@@ -9,12 +9,16 @@ import {
   isEligibleActiveProjectStatus,
 } from '@/lib/formatters';
 import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced(false, ['projects']);
     const { searchParams } = new URL(req.url);
     const statuses = parseMultiParam(searchParams, 'status');
@@ -87,6 +91,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { permission: 'PROJECT_CREATE_INSPECTION' });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
 
     // Handle direct project creation from Project Directory (+ Add Project form)

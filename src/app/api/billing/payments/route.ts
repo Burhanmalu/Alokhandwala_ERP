@@ -2,11 +2,15 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { BillingService } from '@/lib/services/billing-service';
 import { paymentRecordSchema } from '@/lib/validations';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'BILLING_VIEW' });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
     const invoiceId = searchParams.get('invoiceId');
@@ -24,6 +28,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'BILLING_RECORD_PAYMENT' });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const validated = paymentRecordSchema.parse(body);
 

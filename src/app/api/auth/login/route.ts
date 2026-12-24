@@ -1,6 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { sanitizeUser, verifyPassword } from '@/lib/auth/password';
+import {
+  createSessionToken,
+  SESSION_COOKIE_NAME,
+  SESSION_MAX_AGE_SECONDS,
+} from '@/lib/auth/session';
 
 export const dynamic = 'force-dynamic';
 
@@ -52,7 +57,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json(
+    const token = await createSessionToken(user.id, user.role, SESSION_MAX_AGE_SECONDS);
+    const res = NextResponse.json(
       { success: true, data: sanitizeUser(user) },
       {
         headers: {
@@ -60,6 +66,16 @@ export async function POST(req: NextRequest) {
         },
       }
     );
+    res.cookies.set({
+      name: SESSION_COOKIE_NAME,
+      value: token,
+      httpOnly: true,
+      sameSite: 'lax',
+      path: '/',
+      secure: process.env.NODE_ENV === 'production',
+      maxAge: SESSION_MAX_AGE_SECONDS,
+    });
+    return res;
   } catch (err: any) {
     return NextResponse.json(
       { success: false, error: err?.message || 'Authentication failed' },

@@ -1,9 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import fs from 'fs';
 import path from 'path';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     const contentType = req.headers.get('content-type') || '';
 
     // Ensure uploads directory exists inside public/uploads

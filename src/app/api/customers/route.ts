@@ -4,12 +4,16 @@ import { classifyDbError } from '@/lib/db/postgres';
 import { customerSchema } from '@/lib/validations';
 import { Customer } from '@/lib/schema';
 import { computeCustomerStatsFromProjects, isEligibleActiveProjectStatus } from '@/lib/formatters';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced(false, ['customers', 'projects']);
     const { searchParams } = new URL(req.url);
     const search = searchParams.get('search')?.toLowerCase();
@@ -55,6 +59,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const validated = customerSchema.parse(body);
 
@@ -105,6 +112,9 @@ export async function POST(req: NextRequest) {
 
 export async function PUT(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const { searchParams } = new URL(req.url);
     const id = body.id || searchParams.get('id');
@@ -160,6 +170,9 @@ export async function PUT(req: NextRequest) {
 
 export async function DELETE(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN'] });
+    if (!auth.ok) return auth.response;
+
     const { searchParams } = new URL(req.url);
     let id = searchParams.get('id');
     let actorId = 'usr-admin-01';

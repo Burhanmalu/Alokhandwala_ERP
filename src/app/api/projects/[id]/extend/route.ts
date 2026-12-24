@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { RentalService } from '@/lib/services/rental-service';
 import { extensionRequestSchema } from '@/lib/validations';
 import { classifyDbError } from '@/lib/db/postgres';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,9 @@ export async function POST(
 ) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { permission: 'PROJECT_EXTEND' });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
 

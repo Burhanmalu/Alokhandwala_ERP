@@ -2,12 +2,16 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { classifyDbError } from '@/lib/db/postgres';
 import { hashPassword, sanitizeUser } from '@/lib/auth/password';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced(false, ['users']);
     const { searchParams } = new URL(req.url);
     const role = searchParams.get('role');
@@ -42,6 +46,9 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { permission: 'USER_MANAGEMENT' });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const newUser = await dbStore.transaction(
       (state) => {
@@ -82,6 +89,9 @@ export async function POST(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { permission: 'USER_MANAGEMENT' });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const { id, role, fullName, email, phone, password, isActive } = body;
     if (!id) {

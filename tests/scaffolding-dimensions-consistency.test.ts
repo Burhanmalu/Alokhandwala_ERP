@@ -22,7 +22,7 @@ export async function runScaffoldingDimensionsTests() {
   assert(fs.existsSync(realDbPath), 'alokhandwala-erp.json database exists');
   
   const realDb = JSON.parse(fs.readFileSync(realDbPath, 'utf8'));
-  const aw02 = (realDb.projects || []).find((p: any) => p.projectCode === 'AW-SCF-000002') || {
+  const aw02 = (realDb.projects || []).find((p: any) => p.projectCode === 'AW-SCF-000002' && p.measurements) || {
     projectCode: 'AW-SCF-000002',
     measurements: {
       width: 10,

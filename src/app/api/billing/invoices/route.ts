@@ -3,11 +3,15 @@ import { dbStore } from '@/lib/db/store';
 import { BillingService } from '@/lib/services/billing-service';
 import { invoiceGenerationSchema } from '@/lib/validations';
 import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'BILLING_VIEW' });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced();
     const { searchParams } = new URL(req.url);
     const customerIds = parseMultiParam(searchParams, 'customerId');
@@ -28,6 +32,9 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'BILLING_CREATE_INVOICE' });
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const validated = invoiceGenerationSchema.parse(body);
 

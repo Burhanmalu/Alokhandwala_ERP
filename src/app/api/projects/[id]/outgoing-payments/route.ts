@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { classifyDbError } from '@/lib/db/postgres';
 import { OutgoingPaymentTransaction, ScaffoldingPaymentMode } from '@/lib/schema';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -18,6 +19,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'BILLING_RECORD_PAYMENT' });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
 
@@ -32,8 +36,8 @@ export async function POST(
     const attachmentUrl = body.attachmentUrl ? String(body.attachmentUrl).trim() : undefined;
     const attachmentName = body.attachmentName ? String(body.attachmentName).trim() : undefined;
     const clientRequestId = body.clientRequestId ? String(body.clientRequestId).trim() : undefined;
-    const givenById = String(body.givenById || body.actorId || 'usr-admin-01').trim();
-    const givenByName = String(body.givenByName || body.actorName || 'Admin').trim();
+    const givenById = auth.user.id;
+    const givenByName = body.givenByName ? String(body.givenByName).trim() : auth.user.fullName;
 
     if (!recipientName) {
       return NextResponse.json({ success: false, error: 'Given To / Recipient Name is required.' }, { status: 400 });
@@ -135,12 +139,15 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN'] });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
     const outgoingPaymentId = String(body.outgoingPaymentId || '').trim();
     const voidReason = String(body.voidReason || 'Voided by authorized user').trim();
-    const actorId = String(body.actorId || 'usr-admin-01');
-    const actorName = String(body.actorName || 'Admin');
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
 
     if (!outgoingPaymentId) {
       return NextResponse.json({ success: false, error: 'outgoingPaymentId is required.' }, { status: 400 });

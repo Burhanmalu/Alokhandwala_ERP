@@ -3,6 +3,7 @@ import { dbStore } from '@/lib/db/store';
 import { classifyDbError } from '@/lib/db/postgres';
 import { ReminderService } from '@/lib/services/reminder-service';
 import { Notification } from '@/lib/schema';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,6 +29,9 @@ function filterNotificationsForViewer(
 export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req);
+    if (!auth.ok) return auth.response;
+
     // Read-only fast path: sync only the notifications slice (avoids downloading large unrelated slices)
     await dbStore.ensureSynced(false, ['notifications']);
 
@@ -38,8 +42,8 @@ export async function GET(req: NextRequest) {
     }
 
     const { searchParams } = new URL(req.url);
-    const role = searchParams.get('role');
-    const userId = searchParams.get('userId');
+    const role = auth.user.role === 'ADMIN' ? (searchParams.get('role') || auth.user.role) : auth.user.role;
+    const userId = auth.user.role === 'ADMIN' ? (searchParams.get('userId') || auth.user.id) : auth.user.id;
     const limitParam = Number(searchParams.get('limit') || 150);
     const limit = Number.isFinite(limitParam) ? Math.min(Math.max(1, Math.trunc(limitParam)), 500) : 150;
 
@@ -72,6 +76,9 @@ export async function GET(req: NextRequest) {
 export async function PATCH(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req);
+    if (!auth.ok) return auth.response;
+
     const body = await req.json();
     const {
       notificationId,
@@ -79,9 +86,9 @@ export async function PATCH(req: NextRequest) {
       markAllRead,
       dismissAll,
       dismissSelected,
-      role,
-      userId,
     } = body;
+    const role = auth.user.role;
+    const userId = auth.user.id;
 
     const idList: string[] = Array.isArray(notificationIds)
       ? notificationIds.map((x: any) => String(x)).filter(Boolean)

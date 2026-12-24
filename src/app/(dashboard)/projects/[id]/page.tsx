@@ -2526,7 +2526,7 @@ export default function ProjectWorkspacePage({
                       <div>Executing: <strong>{project.installationSupervisor.executingSupervisorName}</strong></div>
                       {project.installationSupervisor.delegationRemarks && (
                         <div className="mt-1 text-[11px] text-stone-500 italic">
-                          "{project.installationSupervisor.delegationRemarks}"
+                          &ldquo;{project.installationSupervisor.delegationRemarks}&rdquo;
                         </div>
                       )}
                     </div>

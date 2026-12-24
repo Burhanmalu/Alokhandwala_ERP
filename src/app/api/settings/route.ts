@@ -1,11 +1,15 @@
-import { NextResponse } from 'next/server';
+import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { CompanySettings } from '@/lib/schema';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req);
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced(false, ['companySettings']);
     const settings = dbStore.getCompanySettings();
     return NextResponse.json({ success: true, data: settings });
@@ -17,8 +21,11 @@ export async function GET() {
   }
 }
 
-export async function PUT(req: Request) {
+export async function PUT(req: NextRequest) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'SETTINGS_EDIT' });
+    if (!auth.ok) return auth.response;
+
     const body: Partial<CompanySettings> = await req.json();
 
     const updated = await dbStore.transaction((state) => {

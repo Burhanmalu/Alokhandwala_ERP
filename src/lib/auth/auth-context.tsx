@@ -68,63 +68,49 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         localStorage.removeItem('alokhandwala_active_user');
         localStorage.removeItem('alokhandwala_user_profile');
 
-        const loggedIn = sessionStorage.getItem('alokhandwala_logged_in');
-        const savedUserId = sessionStorage.getItem('alokhandwala_active_user');
-        const cachedUserJson = sessionStorage.getItem('alokhandwala_user_profile');
+        // Verify server-side HttpOnly session cookie via /api/auth/me
+        const meRes = await fetch('/api/auth/me', {
+          cache: 'no-store',
+          credentials: 'include',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
 
-        // Step 1: Immediately hydrate from cached session profile to avoid role reversion or UI flicker
-        if (loggedIn === 'true' && savedUserId) {
-          if (cachedUserJson) {
-            try {
-              const cached = JSON.parse(cachedUserJson);
-              if (cached && cached.id === savedUserId) {
-                if (isMounted) {
-                  setCurrentUser(cached);
-                  setIsAuthenticated(true);
-                }
-                document.cookie = `alokhandwala_session=${cached.id}; path=/; SameSite=Lax`;
-              }
-            } catch (e) {}
-          } else {
-            const fallback = initialUsers.find(u => u.id === savedUserId);
-            if (fallback && isMounted) {
-              setCurrentUser(fallback);
-              setIsAuthenticated(true);
-            }
-          }
-        } else {
+        if (!meRes.ok) {
           if (isMounted) {
             setIsAuthenticated(false);
           }
-          document.cookie = 'alokhandwala_session=; path=/; max-age=0; SameSite=Lax';
+          sessionStorage.removeItem('alokhandwala_logged_in');
+          sessionStorage.removeItem('alokhandwala_active_user');
+          sessionStorage.removeItem('alokhandwala_user_profile');
+          return;
         }
 
-        // Step 2: Fetch live state from persistent database
-        const res = await fetch('/api/users', { 
-          cache: 'no-store',
-          headers: { 'Cache-Control': 'no-cache' }
-        });
-        const json = await res.json();
-        if (json.success && Array.isArray(json.data) && json.data.length > 0) {
-          if (!isMounted) return;
-          const liveUsers: UserProfile[] = json.data;
-          setAvailableUsers(liveUsers);
-
-          if (loggedIn === 'true' && savedUserId) {
-            const matched = liveUsers.find(u => u.id === savedUserId);
-            if (matched) {
-              setCurrentUser(matched);
-              setIsAuthenticated(true);
-              sessionStorage.setItem('alokhandwala_user_profile', JSON.stringify(matched));
-              document.cookie = `alokhandwala_session=${matched.id}; path=/; SameSite=Lax`;
-            } else {
-              setIsAuthenticated(false);
-              sessionStorage.removeItem('alokhandwala_logged_in');
-              sessionStorage.removeItem('alokhandwala_active_user');
-              sessionStorage.removeItem('alokhandwala_user_profile');
-              document.cookie = 'alokhandwala_session=; path=/; max-age=0; SameSite=Lax';
-            }
+        const meJson = await meRes.json().catch(() => null);
+        if (!meJson?.success || !meJson?.data) {
+          if (isMounted) {
+            setIsAuthenticated(false);
           }
+          return;
+        }
+
+        const verifiedUser: UserProfile = meJson.data;
+        if (isMounted) {
+          setCurrentUser(verifiedUser);
+          setIsAuthenticated(true);
+        }
+        sessionStorage.setItem('alokhandwala_logged_in', 'true');
+        sessionStorage.setItem('alokhandwala_active_user', verifiedUser.id);
+        sessionStorage.setItem('alokhandwala_user_profile', JSON.stringify(verifiedUser));
+
+        // Fetch live users list only after session is verified
+        const res = await fetch('/api/users', {
+          cache: 'no-store',
+          credentials: 'include',
+          headers: { 'Cache-Control': 'no-cache' },
+        });
+        const json = await res.json().catch(() => null);
+        if (json?.success && Array.isArray(json.data) && json.data.length > 0 && isMounted) {
+          setAvailableUsers(json.data);
         }
       } catch (e) {
         console.error('[Auth] Error initializing authentication session:', e);
@@ -164,21 +150,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     sessionStorage.setItem('alokhandwala_logged_in', 'true');
     sessionStorage.setItem('alokhandwala_active_user', user.id);
     sessionStorage.setItem('alokhandwala_user_profile', JSON.stringify(user));
-    document.cookie = `alokhandwala_session=${user.id}; path=/; SameSite=Lax`;
 
     return { success: true };
   };
 
-  const loginAsUser = (userId: string) => {
-    const user = availableUsers.find(u => u.id === userId) || initialUsers.find(u => u.id === userId);
-    if (user) {
-      setCurrentUser(user);
-      setIsAuthenticated(true);
-      sessionStorage.setItem('alokhandwala_logged_in', 'true');
-      sessionStorage.setItem('alokhandwala_active_user', user.id);
-      sessionStorage.setItem('alokhandwala_user_profile', JSON.stringify(user));
-      document.cookie = `alokhandwala_session=${user.id}; path=/; SameSite=Lax`;
-    }
+  const loginAsUser = (_userId: string) => {
+    // Passwordless client-side user switching is disabled for security.
+    router.push('/login');
   };
 
   const logout = () => {
@@ -189,18 +167,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     localStorage.removeItem('alokhandwala_logged_in');
     localStorage.removeItem('alokhandwala_active_user');
     localStorage.removeItem('alokhandwala_user_profile');
-    document.cookie = 'alokhandwala_session=; path=/; max-age=0; SameSite=Lax';
+    void fetch('/api/auth/logout', { method: 'POST', credentials: 'include' }).catch(() => {});
     router.push('/login');
   };
 
-  const switchUser = (userId: string) => {
-    const found = availableUsers.find(u => u.id === userId) || initialUsers.find(u => u.id === userId);
-    if (found) {
-      setCurrentUser(found);
-      sessionStorage.setItem('alokhandwala_active_user', found.id);
-      sessionStorage.setItem('alokhandwala_user_profile', JSON.stringify(found));
-      document.cookie = `alokhandwala_session=${found.id}; path=/; SameSite=Lax`;
-    }
+  const switchUser = (_userId: string) => {
+    // Passwordless user switching is disabled for security; re-authenticate via /login.
+    logout();
   };
 
   // Permanently update user role in database and immediately update client auth context

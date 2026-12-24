@@ -27,7 +27,6 @@ export async function GET() {
   try {
     const pgEnabled = isPostgresEnabled();
     await dbStore.ensureSynced(true);
-    const state = dbStore.getState();
 
     let dbPingOk = false;
     if (pgEnabled) {
@@ -36,36 +35,23 @@ export async function GET() {
       dbPingOk = ping.rows.length > 0;
     }
 
+    const dbInfo = getMaskedDbInfo();
     return NextResponse.json({
       success: true,
-      environment: process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
-      isVercel: Boolean(process.env.VERCEL),
       postgresEnabled: pgEnabled,
       dbPingOk,
-      database: getMaskedDbInfo(),
-      counts: {
-        customers: state.customers.length,
-        sites: state.sites.length,
-        projects: state.projects.length,
-        challans: (state.challans || []).length,
-        quotations: (state.quotations || []).length,
-        materials: state.materials.length,
-        users: state.users.length,
-        notifications: state.notifications.length,
-        auditLogs: state.auditLogs.length,
-      },
+      provider: dbInfo.provider,
+      configured: dbInfo.configured,
       latencyMs: Date.now() - startedAt,
       checkedAt: new Date().toISOString(),
     });
-  } catch (error: any) {
+  } catch {
     return NextResponse.json(
       {
         success: false,
-        environment: process.env.VERCEL_ENV || process.env.NODE_ENV || 'development',
-        isVercel: Boolean(process.env.VERCEL),
         postgresEnabled: isPostgresEnabled(),
-        database: getMaskedDbInfo(),
-        error: error?.message || 'Database health check failed',
+        dbPingOk: false,
+        error: 'Database health check failed',
       },
       { status: 500 }
     );

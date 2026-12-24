@@ -8,6 +8,7 @@ import {
   getRemainingDaysInfo,
   isReceivableEligibleProjectStatus,
 } from '@/lib/formatters';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,9 @@ const DASHBOARD_SLICES: (keyof DatabaseState)[] = [
 export async function GET(req: NextRequest) {
   const startedAt = Date.now();
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced(false, DASHBOARD_SLICES);
     const projects = dbStore.getProjects();
     const customers = dbStore.getCustomers();

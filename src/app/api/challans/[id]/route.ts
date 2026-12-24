@@ -6,6 +6,7 @@ import {
   challanRecordLossSchema,
   challanUpsertSchema,
 } from '@/lib/validations';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -14,6 +15,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'CHALLAN_VIEW' });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced();
     const { id } = await params;
     const challan = dbStore
@@ -59,10 +63,13 @@ export async function PATCH(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'CHALLAN_EDIT' });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
-    const actorId = body.actorId || 'usr-admin-01';
-    const actorName = body.actorName || 'Ali/Abdeali(Admin)';
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
 
     if (body.action === 'ADD_RETURN') {
       const validated = challanAddReturnSchema.parse(body);
@@ -157,13 +164,14 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { permission: 'CHALLAN_DELETE' });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
-    let actorId = 'usr-admin-01';
-    let actorName = 'Ali/Abdeali(Admin)';
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
     try {
-      const body = await req.json();
-      if (body?.actorId) actorId = body.actorId;
-      if (body?.actorName) actorName = body.actorName;
+      await req.json();
     } catch {
       // Optional DELETE body
     }

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { dbStore } from '@/lib/db/store';
 import { Customer } from '@/lib/schema';
 import { computeCustomerStatsFromProjects } from '@/lib/formatters';
+import { requireApiAuth } from '@/lib/auth/api-auth';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,6 +11,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     await dbStore.ensureSynced();
     const { id } = await params;
     const customer = dbStore.getCustomers().find(c => c.id === id);
@@ -28,6 +32,9 @@ export async function PUT(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
     const body = await req.json();
 
@@ -81,14 +88,15 @@ export async function DELETE(
   { params }: { params: Promise<{ id: string }> }
 ) {
   try {
+    const auth = await requireApiAuth(req, { roles: ['ADMIN'] });
+    if (!auth.ok) return auth.response;
+
     const { id } = await params;
-    let actorId = 'usr-admin-01';
-    let actorName = 'Admin';
+    const actorId = auth.user.id;
+    const actorName = auth.user.fullName;
 
     try {
-      const body = await req.json();
-      if (body.actorId) actorId = body.actorId;
-      if (body.actorName) actorName = body.actorName;
+      await req.json();
     } catch {
       // Body may be empty
     }
