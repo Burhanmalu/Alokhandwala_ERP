@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/lib/auth/auth-context';
 import { isValidGSTIN } from '@/lib/validations';
+import { validateIndianMobile } from '@/lib/phone';
 import { FieldErrors, getFieldBorderClass, scrollToFirstInvalidField } from '@/lib/form-validation';
 import { FieldErrorMessage, FormValidationSummary } from '@/components/ui/FormErrorFeedback';
 
@@ -75,8 +76,9 @@ export default function NewCustomerPage() {
     if (!companyName.trim()) {
       errs.companyName = 'Customer Name is required.';
     }
-    if (!phone.trim()) {
-      errs.phone = 'Direct Contact Phone / Mobile is required.';
+    const phoneCheck = validateIndianMobile(phone);
+    if (!phoneCheck.valid) {
+      errs.phone = phoneCheck.error || 'Valid 10-digit phone number is required.';
     }
     if (!billingAddress.trim()) {
       errs.billingAddress = 'Address is required.';

@@ -5,6 +5,7 @@ import { customerSchema } from '@/lib/validations';
 import { Customer } from '@/lib/schema';
 import { computeCustomerStatsFromProjects, isEligibleActiveProjectStatus } from '@/lib/formatters';
 import { requireApiAuth } from '@/lib/auth/api-auth';
+import { validateIndianMobile } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -121,6 +122,13 @@ export async function PUT(req: NextRequest) {
 
     if (!id) {
       return NextResponse.json({ success: false, error: 'Customer ID is required' }, { status: 400 });
+    }
+
+    if (body.phone !== undefined) {
+      const phoneCheck = validateIndianMobile(body.phone);
+      if (!phoneCheck.valid) {
+        return NextResponse.json({ success: false, error: phoneCheck.error }, { status: 400 });
+      }
     }
 
     const updatedCustomer = await dbStore.transaction((state) => {

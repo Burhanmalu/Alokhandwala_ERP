@@ -25,6 +25,7 @@ import { runAddProjectDirectoryTests } from './add-project-directory.test';
 import { runChallanManagementTests } from './challan-management.test';
 import { runApiAuthSecurityTests } from './api-auth-security.test';
 import { runWheelScaffoldingTests } from './wheel-scaffolding.test';
+import { runPhoneValidationTests } from './phone-validation.test';
 
 async function main() {
   // Clean up isolated test database before test execution to ensure fresh baseline
@@ -56,6 +57,7 @@ async function main() {
   await runChallanManagementTests();
   await runApiAuthSecurityTests();
   await runWheelScaffoldingTests();
+  await runPhoneValidationTests();
 
   // Clean up isolated test database after test execution
   try {

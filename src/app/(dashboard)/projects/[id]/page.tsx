@@ -1350,6 +1350,11 @@ export default function ProjectWorkspacePage({
             <div className="flex items-center gap-1.5 font-semibold text-stone-900">
               <Building2 className="w-4 h-4 text-[#8f6541] shrink-0" />
               <span>{project.customerName}</span>
+              {(project.customer?.phone || project.customerPhone) && (
+                <span className="font-mono text-stone-500 font-normal text-xs">
+                  ({project.customer?.phone || project.customerPhone})
+                </span>
+              )}
             </div>
             <span className="text-stone-300">•</span>
             <div className="flex items-center gap-1.5">

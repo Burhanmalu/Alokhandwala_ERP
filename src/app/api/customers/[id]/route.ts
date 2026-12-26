@@ -3,6 +3,7 @@ import { dbStore } from '@/lib/db/store';
 import { Customer } from '@/lib/schema';
 import { computeCustomerStatsFromProjects } from '@/lib/formatters';
 import { requireApiAuth } from '@/lib/auth/api-auth';
+import { validateIndianMobile } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -37,6 +38,13 @@ export async function PUT(
 
     const { id } = await params;
     const body = await req.json();
+
+    if (body.phone !== undefined) {
+      const phoneCheck = validateIndianMobile(body.phone);
+      if (!phoneCheck.valid) {
+        return NextResponse.json({ success: false, error: phoneCheck.error }, { status: 400 });
+      }
+    }
 
     const updatedCustomer = await dbStore.transaction((state) => {
       const idx = state.customers.findIndex(c => c.id === id);

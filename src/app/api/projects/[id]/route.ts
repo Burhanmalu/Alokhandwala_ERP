@@ -6,6 +6,7 @@ import { classifyDbError } from '@/lib/db/postgres';
 import { ProjectService } from '@/lib/services/project-service';
 import { ReminderService } from '@/lib/services/reminder-service';
 import { requireApiAuth } from '@/lib/auth/api-auth';
+import { resolveCanonicalCustomerPhone } from '@/lib/phone';
 import {
   calculateScaffoldingArea,
   calculateRentalDurationBreakdown,
@@ -68,10 +69,12 @@ export async function GET(
     const companySettings = dbStore.getCompanySettings();
     const challanReconciliation = verifyProjectChallanReconciliation(project, dbStore.getChallans());
 
+    const customerMap = new Map(customer ? [[customer.id, customer]] : []);
     return NextResponse.json({
       success: true,
       data: {
         ...project,
+        customerPhone: resolveCanonicalCustomerPhone(project, customerMap),
         configuredBufferDays: companySettings?.bufferDaysDefault || 3,
         customer,
         site,

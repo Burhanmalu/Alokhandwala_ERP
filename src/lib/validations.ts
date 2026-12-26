@@ -17,7 +17,10 @@ export const customerSchema = z.object({
   companyName: z.string().min(2, 'Customer name is required'),
   referenceName: z.string().optional(),
   contactPerson: z.string().optional(),
-  phone: z.string().min(10, 'Valid 10-digit phone number is required'),
+  phone: z
+    .string()
+    .trim()
+    .regex(/^\d{10}$/, 'Phone number must be exactly 10 digits'),
   email: z.string().email('Valid email address is required').optional().or(z.literal('')),
   billingAddress: z.string().min(5, 'Address is required'),
   city: z.string().optional().default('Indore'),
@@ -49,8 +52,16 @@ export const siteInspectionSchema = z.object({
   city: z.string().optional(),
   state: z.string().optional(),
   contactPerson: z.string().optional(),
-  contactPhone: z.string().optional(),
-  phone: z.string().optional(),
+  contactPhone: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^\d{10}$/.test(v), 'Phone number must be exactly 10 digits')
+    .optional(),
+  phone: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^\d{10}$/.test(v), 'Phone number must be exactly 10 digits')
+    .optional(),
   hasClientGst: z.boolean().optional(),
   clientGstNumber: z.string().optional(),
   gstin: z.string().optional(),
@@ -379,7 +390,11 @@ export const addProjectSchema = z.object({
   mode: z.literal('DIRECT_PROJECT').optional(),
   customerId: z.string().optional(),
   customerName: z.string().min(1, 'Customer name is required'),
-  customerPhone: z.string().optional(),
+  customerPhone: z
+    .string()
+    .trim()
+    .refine((v) => !v || /^\d{10}$/.test(v), 'Phone number must be exactly 10 digits')
+    .optional(),
   customerEmail: z.string().optional(),
   siteId: z.string().optional(),
   siteName: z.string().min(1, 'Site name is required'),

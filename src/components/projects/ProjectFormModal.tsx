@@ -40,6 +40,7 @@ import {
 } from '@/lib/formatters';
 import { FieldErrors, getFieldBorderClass, scrollToFirstInvalidField } from '@/lib/form-validation';
 import { FieldErrorMessage, FormValidationSummary } from '@/components/ui/FormErrorFeedback';
+import { validateIndianMobile } from '@/lib/phone';
 
 interface ProjectFormModalProps {
   isOpen: boolean;
@@ -632,6 +633,7 @@ export function ProjectFormModal({
 
   const FIELD_ORDER = [
     'customerName',
+    'customerPhone',
     'siteName',
     'assignedSupervisorId',
     'siteAddress',
@@ -644,6 +646,15 @@ export function ProjectFormModal({
     const errs: FieldErrors = {};
     if (!customerName.trim()) {
       errs.customerName = 'Customer Name is required.';
+    }
+    const phoneChangedFromSelected =
+      !selectedCustomerId ||
+      customerPhone.trim() !== (selectedCustomer?.phone || '').trim();
+    if (customerPhone.trim() && phoneChangedFromSelected) {
+      const pCheck = validateIndianMobile(customerPhone);
+      if (!pCheck.valid) {
+        errs.customerPhone = pCheck.error || 'Phone number must be exactly 10 digits.';
+      }
     }
     if (!siteName.trim()) {
       errs.siteName = 'Site Name is required.';
@@ -1172,7 +1183,7 @@ export function ProjectFormModal({
 
               {/* Contact Phone & Email */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <div>
+                <div data-field="customerPhone">
                   <label className="block font-semibold text-[#4d301c] mb-1">
                     Contact Phone
                   </label>
@@ -1181,11 +1192,15 @@ export function ProjectFormModal({
                     <input
                       type="tel"
                       value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
+                      onChange={(e) => {
+                        setCustomerPhone(e.target.value);
+                        clearFieldError('customerPhone');
+                      }}
                       placeholder="10-digit mobile"
-                      className="w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none"
+                      className={`w-full pl-8 pr-3 py-2 bg-[#fbf9f5] border rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:ring-1 focus:ring-[#8f6541] focus:outline-none ${getFieldBorderClass(Boolean(fieldErrors.customerPhone))}`}
                     />
                   </div>
+                  <FieldErrorMessage error={fieldErrors.customerPhone} />
                 </div>
                 <div>
                   <label className="block font-semibold text-[#4d301c] mb-1">

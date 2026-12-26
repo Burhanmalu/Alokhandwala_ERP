@@ -38,6 +38,7 @@ import { Customer, Project } from '@/lib/schema';
 import { formatINR, formatDate, classifyProjectColor } from '@/lib/formatters';
 import { scrollToFirstInvalidField } from '@/lib/form-validation';
 import { isValidGSTIN } from '@/lib/validations';
+import { validateIndianMobile } from '@/lib/phone';
 import { useRouter } from 'next/navigation';
 import { useAuth } from '@/lib/auth/auth-context';
 import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
@@ -188,6 +189,11 @@ export default function CustomersPage() {
       setEditFormError('Please fill in all mandatory fields.');
       return;
     }
+    const editPhoneCheck = validateIndianMobile(editPhone);
+    if (!editPhoneCheck.valid) {
+      setEditFormError(editPhoneCheck.error || 'Phone number must be exactly 10 digits.');
+      return;
+    }
 
     if (editHasGst) {
       if (!editGstin.trim()) {
@@ -319,6 +325,11 @@ export default function CustomersPage() {
 
     if (!companyName.trim() || !phone.trim() || !billingAddress.trim()) {
       setFormError('Please fill in all mandatory fields.');
+      return;
+    }
+    const createPhoneCheck = validateIndianMobile(phone);
+    if (!createPhoneCheck.valid) {
+      setFormError(createPhoneCheck.error || 'Phone number must be exactly 10 digits.');
       return;
     }
 

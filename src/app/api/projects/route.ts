@@ -10,6 +10,7 @@ import {
 } from '@/lib/formatters';
 import { matchesMultiFilter, parseMultiParam } from '@/lib/filter-utils';
 import { requireApiAuth } from '@/lib/auth/api-auth';
+import { resolveCanonicalCustomerPhone } from '@/lib/phone';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,7 +20,7 @@ export async function GET(req: NextRequest) {
     const auth = await requireApiAuth(req, { roles: ['ADMIN', 'ACCOUNTANT', 'SUPERVISOR'] });
     if (!auth.ok) return auth.response;
 
-    await dbStore.ensureSynced(false, ['projects']);
+    await dbStore.ensureSynced(false, ['projects', 'customers']);
     const { searchParams } = new URL(req.url);
     const statuses = parseMultiParam(searchParams, 'status');
     const colours = [
@@ -32,7 +33,11 @@ export async function GET(req: NextRequest) {
     const eligibleForChallan = searchParams.get('eligibleForChallan') === 'true';
     const search = searchParams.get('search')?.toLowerCase();
 
-    let projects = dbStore.getProjects();
+    const customerMap = new Map(dbStore.getCustomers().map(c => [c.id, c]));
+    let projects = dbStore.getProjects().map(p => ({
+      ...p,
+      customerPhone: resolveCanonicalCustomerPhone(p, customerMap),
+    }));
 
     if (eligibleForChallan) {
       projects = projects.filter(p => p.status !== 'CANCELLED' && isEligibleActiveProjectStatus(p.status));
@@ -72,6 +77,7 @@ export async function GET(req: NextRequest) {
       projects = projects.filter(p => 
         (p.projectCode || '').toLowerCase().includes(search) ||
         (p.customerName || '').toLowerCase().includes(search) ||
+        (p.customerPhone || '').toLowerCase().includes(search) ||
         (p.siteName || '').toLowerCase().includes(search) ||
         (p.supervisorName || '').toLowerCase().includes(search)
       );
