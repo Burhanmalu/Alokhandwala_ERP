@@ -36,8 +36,8 @@ export async function POST(
       remarks: validated.remarks,
       afterPhotoUrls: validated.afterPhotoUrls,
       materialsUsed: validated.materialsUsed,
-      actorId: body.actorId || 'usr-sup-01',
-      actorName: body.actorName || 'Mustafa Alokhandwala',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });

@@ -81,6 +81,7 @@ export async function POST(
     const clientRequestId = body.clientRequestId ? String(body.clientRequestId).trim() : undefined;
     const actorId = auth.user.id;
     const actorName = auth.user.fullName;
+    const receivedByName = String(body.receivedByName || '').trim() || actorName;
 
     if (!scaffoldingId) {
       return NextResponse.json(
@@ -144,6 +145,7 @@ export async function POST(
           transactionReference,
           remarks,
           clientRequestId,
+          receivedByName,
           recordedById: actorId,
           recordedByName: actorName,
           createdAt: now,
@@ -251,6 +253,7 @@ export async function POST(
               ? `${remarks} (Common Payment: ₹${amount.toLocaleString('en-IN')})`
               : `Common Payment allocation (Total: ₹${amount.toLocaleString('en-IN')})`,
             clientRequestId,
+            receivedByName,
             recordedById: actorId,
             recordedByName: actorName,
             createdAt: now,
@@ -337,6 +340,7 @@ export async function POST(
         transactionReference,
         remarks,
         clientRequestId,
+        receivedByName,
         recordedById: actorId,
         recordedByName: actorName,
         createdAt: now,

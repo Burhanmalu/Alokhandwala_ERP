@@ -26,6 +26,7 @@ import { runChallanManagementTests } from './challan-management.test';
 import { runApiAuthSecurityTests } from './api-auth-security.test';
 import { runWheelScaffoldingTests } from './wheel-scaffolding.test';
 import { runPhoneValidationTests } from './phone-validation.test';
+import { runPaymentAndAuditUndoTests } from './payment-and-audit-undo.test';
 
 async function main() {
   // Clean up isolated test database before test execution to ensure fresh baseline
@@ -58,6 +59,7 @@ async function main() {
   await runApiAuthSecurityTests();
   await runWheelScaffoldingTests();
   await runPhoneValidationTests();
+  await runPaymentAndAuditUndoTests();
 
   // Clean up isolated test database after test execution
   try {

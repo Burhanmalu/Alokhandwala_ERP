@@ -10,16 +10,21 @@ import {
   ChevronRight,
   ChevronUp,
   History,
+  Loader2,
   RefreshCw,
+  RotateCcw,
   Search,
+  X,
 } from 'lucide-react';
 import { formatDate, formatDateTime, formatINR } from '@/lib/formatters';
 import type { ProjectAuditCategory, ProjectAuditEventItem } from '@/lib/services/project-audit-service';
 import MultiSelectFilter from '@/components/ui/MultiSelectFilter';
+import { useAuth } from '@/lib/auth/auth-context';
 
 interface Props {
   projectId: string;
   refreshKey?: string | number;
+  onUndoSuccess?: () => void;
 }
 
 const CATEGORIES: Array<{ value: 'ALL' | ProjectAuditCategory; label: string }> = [
@@ -47,7 +52,8 @@ const CATEGORY_BADGE: Record<ProjectAuditCategory, { label: string; cls: string 
   GENERAL: { label: 'General', cls: 'bg-[#faf6ee] text-[#714f36] border border-[#e5dac8]' },
 };
 
-export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
+export default function ProjectAuditTimeline({ projectId, refreshKey, onUndoSuccess }: Props) {
+  const { can } = useAuth();
   const [events, setEvents] = useState<ProjectAuditEventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -61,6 +67,45 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
+  const [undoTarget, setUndoTarget] = useState<ProjectAuditEventItem | null>(null);
+  const [undoReason, setUndoReason] = useState('');
+  const [undoError, setUndoError] = useState<string | null>(null);
+  const [submittingUndo, setSubmittingUndo] = useState(false);
+
+  const handleConfirmUndo = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!undoTarget || !undoTarget.undoTargetType || !undoTarget.undoTargetId || submittingUndo) return;
+    if (!undoReason.trim()) {
+      setUndoError('Please enter a reason for undoing this action.');
+      return;
+    }
+    setSubmittingUndo(true);
+    setUndoError(null);
+    try {
+      const res = await fetch(`/api/projects/${projectId}/audit/undo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          eventId: undoTarget.id,
+          undoTargetType: undoTarget.undoTargetType,
+          undoTargetId: undoTarget.undoTargetId,
+          reason: undoReason.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to undo audit event.');
+      }
+      setUndoTarget(null);
+      setUndoReason('');
+      await fetchAudit();
+      onUndoSuccess?.();
+    } catch (err: any) {
+      setUndoError(err?.message || 'Unable to undo this event.');
+    } finally {
+      setSubmittingUndo(false);
+    }
+  };
 
   const fetchAudit = useCallback(async () => {
     setLoading(true);
@@ -279,6 +324,11 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
                               {badge.label}
                             </span>
                             <span className="font-bold text-[#24160c]">{ev.title}</span>
+                            {ev.isReversed && (
+                              <span className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-rose-100 text-rose-800 border border-rose-200">
+                                Reversed
+                              </span>
+                            )}
                             {ev.isReconstructed && (
                               <span className="px-1.5 py-0.5 rounded text-[9px] font-semibold bg-stone-100 text-stone-500 border border-stone-200">
                                 Historical Record
@@ -286,6 +336,15 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
                             )}
                           </div>
                           <p className="text-stone-600 leading-relaxed">{ev.description}</p>
+                          {ev.isReversed && (
+                            <p className="text-[10px] text-rose-700 font-medium">
+                              Reversed by {ev.reversedByName || 'Authorized User'}
+                              {ev.reversalReason ? ` · Reason: ${ev.reversalReason}` : ''}
+                            </p>
+                          )}
+                          {!ev.isReversed && ev.undoBlockedReason && (
+                            <p className="text-[10px] text-stone-400 italic">{ev.undoBlockedReason}</p>
+                          )}
                           <div className="flex flex-wrap items-center gap-3 text-[10px] text-stone-500 font-mono">
                             <span>{formatDateTime(ev.eventAt)}</span>
                             {ev.actorName && <span>By: {ev.actorName}</span>}
@@ -298,6 +357,20 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
                             <span className="px-2.5 py-1 rounded bg-white border border-[#e5dac8] font-mono font-bold text-[#24160c]">
                               {formatINR(ev.amount, ev.amount % 1 !== 0)}
                             </span>
+                          )}
+                          {ev.canUndo && !ev.isReversed && can('PROJECT_CLOSE') && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUndoTarget(ev);
+                                setUndoReason('');
+                                setUndoError(null);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-[#d6c7b2] bg-white hover:bg-[#fbf7f0] text-[#6b1d2f] font-semibold text-[11px] cursor-pointer"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>Undo</span>
+                            </button>
                           )}
                           {hasExpandable && (
                             <button
@@ -412,6 +485,83 @@ export default function ProjectAuditTimeline({ projectId, refreshKey }: Props) {
               <ChevronRight className="w-3.5 h-3.5" />
             </button>
           </div>
+        </div>
+      )}
+
+      {/* Audit Undo Confirmation Modal */}
+      {undoTarget && (
+        <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="fixed inset-0" onClick={() => !submittingUndo && setUndoTarget(null)} />
+          <form
+            onSubmit={handleConfirmUndo}
+            className="relative z-10 w-full max-w-md bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs"
+          >
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between">
+              <div>
+                <h3 className="text-sm font-bold">Confirm Audit Undo</h3>
+                <p className="text-[11px] text-[#c79e7c]">Original history will be preserved and marked Reversed</p>
+              </div>
+              <button
+                type="button"
+                disabled={submittingUndo}
+                onClick={() => setUndoTarget(null)}
+                className="p-1 text-stone-300 hover:text-white cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="p-5 space-y-3">
+              {undoError && (
+                <div className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold">
+                  {undoError}
+                </div>
+              )}
+              <div className="p-3 bg-[#fbf9f5] border border-[#e8decb] rounded-md space-y-1">
+                <div className="font-bold text-[#24160c]">{undoTarget.title}</div>
+                <div className="text-stone-600">{undoTarget.description}</div>
+                {typeof undoTarget.amount === 'number' && (
+                  <div className="font-mono font-bold text-[#6b1d2f]">
+                    Amount: {formatINR(undoTarget.amount, undoTarget.amount % 1 !== 0)}
+                  </div>
+                )}
+              </div>
+              <div>
+                <label className="block font-semibold text-[#4d301c] mb-1">
+                  Reason for Undo <span className="text-rose-600">*</span>
+                </label>
+                <textarea
+                  rows={2}
+                  required
+                  disabled={submittingUndo}
+                  value={undoReason}
+                  onChange={(e) => {
+                    setUndoReason(e.target.value);
+                    setUndoError(null);
+                  }}
+                  placeholder="e.g. Incorrect extension entered / Wrong amount recorded"
+                  className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                />
+              </div>
+            </div>
+            <div className="px-5 py-3 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={submittingUndo}
+                onClick={() => setUndoTarget(null)}
+                className="px-4 py-1.5 bg-white border border-[#d6c7b2] rounded-md font-semibold text-stone-700 cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={submittingUndo}
+                className="px-4 py-1.5 bg-[#6b1d2f] hover:bg-[#531523] text-white rounded-md font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {submittingUndo && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                <span>{submittingUndo ? 'Undoing...' : 'Confirm Undo'}</span>
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </div>

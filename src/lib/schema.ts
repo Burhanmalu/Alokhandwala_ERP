@@ -551,6 +551,12 @@ export interface ScaffoldingBufferRecord {
   createdAt: string;
   createdById: string;
   createdByName: string;
+  isReversed?: boolean;
+  reversedAt?: string;
+  reversedById?: string;
+  reversedByName?: string;
+  reversalReason?: string;
+  reversedEventId?: string;
 }
 
 export interface ScaffoldingRentalExtensionRecord {
@@ -575,6 +581,12 @@ export interface ScaffoldingRentalExtensionRecord {
   createdAt: string;
   createdById: string;
   createdByName: string;
+  isReversed?: boolean;
+  reversedAt?: string;
+  reversedById?: string;
+  reversedByName?: string;
+  reversalReason?: string;
+  reversedEventId?: string;
 }
 
 export interface ScaffoldingPaymentTransaction {
@@ -600,6 +612,7 @@ export interface ScaffoldingPaymentTransaction {
   reversedAt?: string;
   reversedBy?: string;
   reversalReason?: string;
+  receivedByName?: string;
   recordedById: string;
   recordedByName: string;
   createdAt: string;
@@ -1063,12 +1076,19 @@ export interface AuditLog {
   id: string;
   actorId: string;
   actorEmail: string;
+  actorRole?: string;
   action: string;
   entityTable: string;
   entityId: string;
   oldState?: any;
   newState?: any;
   ipAddress?: string;
+  isReversed?: boolean;
+  reversedAt?: string;
+  reversedById?: string;
+  reversedByName?: string;
+  reversalReason?: string;
+  reversedEventId?: string;
   createdAt: string;
 }
 
@@ -1080,7 +1100,14 @@ export interface ProjectActivityEvent {
   eventDescription: string;
   actorId: string;
   actorName: string;
+  actorRole?: string;
   metadata?: any;
+  isReversed?: boolean;
+  reversedAt?: string;
+  reversedById?: string;
+  reversedByName?: string;
+  reversalReason?: string;
+  reversedEventId?: string;
   createdAt: string;
 }
 

@@ -17,8 +17,8 @@ export async function POST(
 
     const result = await InventoryService.releaseProjectReservation({
       projectId: id,
-      actorId: body.actorId || 'usr-admin-01',
-      actorName: body.actorName || 'Burhan Malu',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
       reason: body.reason || 'Reservation released by administrator',
     });
 

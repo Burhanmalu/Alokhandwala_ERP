@@ -31,8 +31,8 @@ export function register() {
           }
         };
 
-        // Delay startup sync so initial HTTP requests & DB pool warm up cleanly
-        const initTimer = setTimeout(() => void runStartupSync(1), 8_000);
+        // Delay startup sync so initial user page loads & DB pool warm up without contention
+        const initTimer = setTimeout(() => void runStartupSync(1), 20_000);
         if (typeof initTimer.unref === 'function') initTimer.unref();
 
         if (!globalForReminders.__alokhandwalaReminderTimer) {

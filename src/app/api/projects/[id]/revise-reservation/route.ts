@@ -22,8 +22,8 @@ export async function POST(
     const result = await InventoryService.reviseProjectReservation({
       projectId: id,
       materials: body.materials,
-      actorId: body.actorId || 'usr-admin-01',
-      actorName: body.actorName || 'Burhan Malu',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
       reason: body.reason || 'Reservation revised by administrator',
     });
 

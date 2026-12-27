@@ -25,8 +25,8 @@ export async function POST(
       const result = await InventoryService.dismantleScaffoldings({
         projectId: validated.projectId,
         scaffoldingEntries: validated.scaffoldingEntries,
-        actorId: validated.actorId || body.actorId || 'usr-sup-01',
-        actorName: validated.actorName || body.actorName || 'Mustafa Alokhandwala',
+        actorId: auth.user.id,
+        actorName: auth.user.fullName,
       });
 
       return NextResponse.json({ success: true, data: result }, { status: 200 });
@@ -53,8 +53,8 @@ export async function POST(
       paymentDateType: validated.paymentDateType,
       outstandingPaymentDate: validated.outstandingPaymentDate,
       materialReturns: validated.materialReturns,
-      actorId: body.actorId || 'usr-sup-01',
-      actorName: body.actorName || 'Mustafa Alokhandwala',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });

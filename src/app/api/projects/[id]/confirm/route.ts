@@ -75,8 +75,8 @@ export async function POST(
       advanceRequiredAmount: validated.advanceRequiredAmount,
       completionDueAmount: validated.completionDueAmount,
       clientAccepted: validated.clientAccepted || validated.clientAcceptanceVerified || body.clientAccepted || false,
-      actorId: body.actorId || 'usr-admin-01',
-      actorName: body.actorName || 'Burhan Malu',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });

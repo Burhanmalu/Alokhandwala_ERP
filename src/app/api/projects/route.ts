@@ -138,8 +138,8 @@ export async function POST(req: NextRequest) {
         hasClientGst: validated.hasClientGst,
         clientGstNumber: validated.clientGstNumber,
         clientRequestId: validated.clientRequestId,
-        actorId: body.actorId || 'usr-admin-01',
-        actorName: body.actorName || 'Ali/Abdeali(Admin)',
+        actorId: auth.user.id,
+        actorName: auth.user.fullName,
       });
       console.info(
         `[POST /api/projects] DIRECT_PROJECT saved ${project.projectCode} (${project.id}) in ${Date.now() - startedAt}ms`
@@ -193,8 +193,8 @@ export async function POST(req: NextRequest) {
       },
       siteRemarks: siteRemarks,
       photoUrls: validated.photoUrls,
-      actorId: body.actorId || 'usr-sup-01',
-      actorName: body.actorName || 'Mustafa Alokhandwala',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
     });
 
     return NextResponse.json({ success: true, data: project }, { status: 201 });

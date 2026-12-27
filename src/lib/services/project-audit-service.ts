@@ -29,6 +29,14 @@ export interface ProjectAuditEventItem {
   previousValue?: string;
   newValue?: string;
   isReconstructed?: boolean;
+  canUndo?: boolean;
+  undoBlockedReason?: string;
+  undoTargetType?: 'EXTRA_RENTAL' | 'BUFFER_PERIOD' | 'PAYMENT';
+  undoTargetId?: string;
+  isReversed?: boolean;
+  reversedByName?: string;
+  reversedAt?: string;
+  reversalReason?: string;
   allocations?: Array<{
     scaffoldingId: string;
     scaffoldingLabel: string;
@@ -282,6 +290,24 @@ export class ProjectAuditService {
         actorName: tx.recordedByName || 'Authorized User',
         scaffoldingLabel: tx.scaffoldingLabel,
         reference: tx.transactionReference,
+        isReversed: Boolean(tx.isReversed),
+        reversedByName: tx.reversedBy,
+        reversedAt: tx.reversedAt,
+        reversalReason: tx.reversalReason,
+        canUndo:
+          !tx.isReversed &&
+          !isLegacyTx &&
+          project.status !== 'CLOSED' &&
+          project.dismantleStatus !== 'COMPLETED',
+        undoBlockedReason: tx.isReversed
+          ? 'Already reversed.'
+          : isLegacyTx
+          ? 'Legacy opening balance record cannot be undone automatically.'
+          : project.status === 'CLOSED' || project.dismantleStatus === 'COMPLETED'
+          ? 'Cannot undo on a dismantled/closed project.'
+          : undefined,
+        undoTargetType: !tx.isReversed && !isLegacyTx ? 'PAYMENT' : undefined,
+        undoTargetId: !tx.isReversed && !isLegacyTx ? tx.id : undefined,
         previousValue:
           scafPrevOutstanding !== undefined
             ? formatINR(scafPrevOutstanding, scafPrevOutstanding % 1 !== 0)
@@ -292,6 +318,8 @@ export class ProjectAuditService {
             : undefined,
         details: [
           { label: 'Scaffolding', value: tx.scaffoldingLabel },
+          ...(tx.receivedByName ? [{ label: 'Received By', value: tx.receivedByName }] : []),
+          { label: 'Recorded By', value: tx.recordedByName || 'Legacy Record' },
           { label: 'Payment Date', value: tx.paymentDate ? formatDate(tx.paymentDate) : 'Legacy Record (Date N/A)' },
           { label: 'Payment Mode', value: isLegacyTx ? 'Legacy Record' : tx.paymentMode?.replace(/_/g, ' ') || 'CASH' },
           ...(tx.transactionReference ? [{ label: 'Transaction Ref', value: tx.transactionReference }] : []),
@@ -338,6 +366,24 @@ export class ProjectAuditService {
         amount: chg,
         actorName: b.createdByName || 'Authorized User',
         scaffoldingLabel: b.scaffoldingLabel,
+        isReversed: Boolean(b.isReversed),
+        reversedByName: b.reversedByName,
+        reversedAt: b.reversedAt,
+        reversalReason: b.reversalReason,
+        canUndo:
+          !b.isReversed &&
+          (Number(b.paidAmount) || 0) <= 0 &&
+          project.status !== 'CLOSED' &&
+          project.dismantleStatus !== 'COMPLETED',
+        undoBlockedReason: b.isReversed
+          ? 'Already reversed.'
+          : project.status === 'CLOSED' || project.dismantleStatus === 'COMPLETED'
+          ? 'Cannot undo on a dismantled/closed project.'
+          : (Number(b.paidAmount) || 0) > 0
+          ? 'Paid buffer period cannot be undone directly; reverse the payment first.'
+          : undefined,
+        undoTargetType: !b.isReversed ? 'BUFFER_PERIOD' : undefined,
+        undoTargetId: !b.isReversed ? b.id : undefined,
         previousValue: formatDate(b.previousRemovalDate),
         newValue: formatDate(b.newRemovalDate),
         details: [
@@ -381,6 +427,24 @@ export class ProjectAuditService {
         amount: chg,
         actorName: r.createdByName || 'Authorized User',
         scaffoldingLabel: r.scaffoldingLabel,
+        isReversed: Boolean(r.isReversed),
+        reversedByName: r.reversedByName,
+        reversedAt: r.reversedAt,
+        reversalReason: r.reversalReason,
+        canUndo:
+          !r.isReversed &&
+          (Number(r.paidAmount) || 0) <= 0 &&
+          project.status !== 'CLOSED' &&
+          project.dismantleStatus !== 'COMPLETED',
+        undoBlockedReason: r.isReversed
+          ? 'Already reversed.'
+          : project.status === 'CLOSED' || project.dismantleStatus === 'COMPLETED'
+          ? 'Cannot undo on a dismantled/closed project.'
+          : (Number(r.paidAmount) || 0) > 0
+          ? 'Paid rental extension cannot be undone directly; reverse the payment first.'
+          : undefined,
+        undoTargetType: !r.isReversed ? 'EXTRA_RENTAL' : undefined,
+        undoTargetId: !r.isReversed ? r.id : undefined,
         previousValue: formatDate(r.previousRemovalDate),
         newValue: formatDate(r.newRemovalDate),
         details: [
@@ -411,6 +475,8 @@ export class ProjectAuditService {
         eventDate: toDateOnlyString(project.actualInstallationDate) || instAt.slice(0, 10),
         actorName: project.supervisorName,
         isReconstructed: true,
+        canUndo: false,
+        undoBlockedReason: 'Completed physical dismantling cannot be silently undone. Use the authorized Reopen workflow.',
       });
     }
 
@@ -427,6 +493,8 @@ export class ProjectAuditService {
         eventDate: toDateOnlyString(project.actualDismantlingDate || disAt) || disAt.slice(0, 10),
         actorName: project.supervisorName,
         isReconstructed: true,
+        canUndo: false,
+        undoBlockedReason: 'Completed physical dismantling cannot be silently undone. Use the authorized Reopen workflow.',
       });
     }
 

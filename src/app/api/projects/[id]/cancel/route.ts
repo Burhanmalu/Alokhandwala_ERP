@@ -25,8 +25,8 @@ export async function POST(
     const result = await ProjectService.cancelProject({
       projectId: id,
       reason: body.reason.trim(),
-      actorId: body.actorId || 'usr-admin-01',
-      actorName: body.actorName || 'Ali/Abdeali(Admin)',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });

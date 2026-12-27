@@ -18,8 +18,8 @@ const NotificationContext = createContext<NotificationContextValue>({
   refreshNotifications: async () => {},
 });
 
-const POLL_INTERVAL_MS = 30_000;
-const FOCUS_THROTTLE_MS = 5_000;
+const POLL_INTERVAL_MS = 60_000;
+const FOCUS_THROTTLE_MS = 30_000;
 
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const { currentUser, isAuthenticated } = useAuth();
@@ -27,48 +27,46 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
   const [unreadCount, setUnreadCount] = useState(0);
   const [loading, setLoading] = useState(false);
 
-  const abortRef = useRef<AbortController | null>(null);
+  const inFlightRef = useRef<Promise<void> | null>(null);
   const lastFetchedAtRef = useRef<number>(0);
 
   const refreshNotifications = useCallback(async () => {
     if (!isAuthenticated || !currentUser?.id) return;
-
-    if (abortRef.current) {
-      abortRef.current.abort();
+    if (inFlightRef.current) {
+      return inFlightRef.current;
     }
-    const controller = new AbortController();
-    abortRef.current = controller;
 
-    try {
-      setLoading(true);
-      const params = new URLSearchParams();
-      if (currentUser.role) params.set('role', currentUser.role);
-      if (currentUser.id) params.set('userId', currentUser.id);
+    const reqPromise = (async () => {
+      try {
+        setLoading(true);
+        const params = new URLSearchParams();
+        if (currentUser.role) params.set('role', currentUser.role);
+        if (currentUser.id) params.set('userId', currentUser.id);
 
-      const res = await fetch(`/api/notifications?${params.toString()}`, {
-        cache: 'no-store',
-        signal: controller.signal,
-      });
-      if (!res.ok) return;
-      const json = await res.json();
-      if (!json.success || !Array.isArray(json.data)) return;
+        const res = await fetch(`/api/notifications?${params.toString()}`, {
+          cache: 'no-store',
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        if (!json.success || !Array.isArray(json.data)) return;
 
-      lastFetchedAtRef.current = Date.now();
-      setNotifications(json.data);
-      setUnreadCount(
-        typeof json.unreadCount === 'number'
-          ? json.unreadCount
-          : json.data.filter((n: Notification) => !n.isRead).length
-      );
-    } catch (err: any) {
-      if (err?.name !== 'AbortError') {
+        lastFetchedAtRef.current = Date.now();
+        setNotifications(json.data);
+        setUnreadCount(
+          typeof json.unreadCount === 'number'
+            ? json.unreadCount
+            : json.data.filter((n: Notification) => !n.isRead).length
+        );
+      } catch {
         // Ignore transient network errors
-      }
-    } finally {
-      if (abortRef.current === controller) {
+      } finally {
+        inFlightRef.current = null;
         setLoading(false);
       }
-    }
+    })();
+
+    inFlightRef.current = reqPromise;
+    return reqPromise;
   }, [isAuthenticated, currentUser?.id, currentUser?.role]);
 
   useEffect(() => {
@@ -81,6 +79,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     void refreshNotifications();
 
     const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
       void refreshNotifications();
     }, POLL_INTERVAL_MS);
 
@@ -100,9 +99,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
       clearInterval(timer);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener('notifications-updated', onUpdated);
-      if (abortRef.current) {
-        abortRef.current.abort();
-      }
     };
   }, [isAuthenticated, currentUser?.id, refreshNotifications]);
 

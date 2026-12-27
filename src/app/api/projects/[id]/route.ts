@@ -127,8 +127,8 @@ export async function PATCH(
         id,
         body.targetStatus,
         body.reason || 'Status update',
-        body.actorId || 'usr-admin-01',
-        body.actorName || 'Burhan Malu'
+        auth.user.id,
+        auth.user.fullName
       );
       return NextResponse.json({ success: true, data: updated });
     }
@@ -149,8 +149,8 @@ export async function PATCH(
           fileSizeBytes: 2048000,
           mimeType: 'image/jpeg',
           stageLabel: stageLabel,
-          uploadedBy: body.actorId || 'usr-admin-01',
-          uploaderName: body.actorName || 'Supervisor',
+          uploadedBy: auth.user.id,
+          uploaderName: auth.user.fullName,
           createdAt: new Date().toISOString(),
         }));
 
@@ -203,15 +203,15 @@ export async function PATCH(
           eventType: 'PHOTO_DELETED',
           eventTitle: 'Photograph Deleted',
           eventDescription: `Deleted photograph ${removed?.fileName || body.deletePhotoId} from project ${proj.projectCode}.`,
-          actorId: body.actorId || 'usr-admin-01',
-          actorName: body.actorName || 'Admin',
+          actorId: auth.user.id,
+          actorName: auth.user.fullName,
           createdAt: now,
         });
 
         state.auditLogs.unshift({
           id: `aud-${Date.now()}`,
-          actorId: body.actorId || 'usr-admin-01',
-          actorEmail: body.actorName || 'Admin',
+          actorId: auth.user.id,
+          actorEmail: auth.user.fullName,
           action: 'PROJECT_PHOTO_DELETED',
           entityTable: 'projects',
           entityId: proj.id,
@@ -479,8 +479,8 @@ export async function PATCH(
             addedUnit: 'DAYS',
             reason: 'Removal date updated via Project Details Edit Form',
             changedAt: new Date().toISOString(),
-            changedById: body.actorId || 'usr-admin-01',
-            changedByName: body.actorName || 'Admin',
+            changedById: auth.user.id,
+            changedByName: auth.user.fullName,
           });
         } else if (!nextRemovalStr) {
           proj.bufferEndDate = undefined;
@@ -624,8 +624,8 @@ export async function PATCH(
                 amount: paymentDelta,
                 paymentMode: 'OTHER',
                 remarks: 'Payment adjusted via Edit Project',
-                recordedById: body.actorId || 'usr-admin-01',
-                recordedByName: body.actorName || 'Admin',
+                recordedById: auth.user.id,
+                recordedByName: auth.user.fullName,
                 createdAt: adjNow,
               });
             } else {
@@ -691,8 +691,8 @@ export async function PATCH(
 
         state.auditLogs.unshift({
           id: `aud-${Date.now()}`,
-          actorId: body.actorId || 'usr-admin-01',
-          actorEmail: body.actorName || 'Admin',
+          actorId: auth.user.id,
+          actorEmail: auth.user.fullName,
           action: 'PROJECT_UPDATED',
           entityTable: 'projects',
           entityId: proj.id,

@@ -357,7 +357,7 @@ class ERPDataStore {
         ? Array.from(new Set(requiredSlices))
         : [...STATE_KEYS];
 
-    const ttlMs = process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ? 3_000 : 15_000;
+    const ttlMs = process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ? 5_000 : 60_000;
     const nowMs = Date.now();
 
     // 1. Collect any already in-flight per-slice sync promises

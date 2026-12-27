@@ -39,8 +39,8 @@ export async function POST(
       scaffoldingCharges: validated.scaffoldingCharges,
       scaffoldingConfigs: validated.scaffoldingConfigs,
       sharedAllocation: validated.sharedAllocation,
-      actorId: body.actorId || 'system',
-      actorName: body.actorName || 'Authorized User',
+      actorId: auth.user.id,
+      actorName: auth.user.fullName,
     });
 
     return NextResponse.json({ success: true, data: result }, { status: 200 });
