@@ -225,6 +225,62 @@ function ProjectsListContent() {
       ? 'ZERO'
       : 'ALL'
   );
+  const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const [highlightedColumnKey, setHighlightedColumnKey] = useState<string | null>(null);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (highlightTimerRef.current) {
+        clearTimeout(highlightTimerRef.current);
+      }
+    };
+  }, []);
+
+  const handleScrollToColumn = (colKey: string, thEl: HTMLElement | null) => {
+    const container = tableScrollRef.current;
+    if (container && thEl) {
+      const containerRect = container.getBoundingClientRect();
+      const thRect = thEl.getBoundingClientRect();
+      const targetLeft = thRect.left - containerRect.left + container.scrollLeft - 12;
+      container.scrollTo({
+        left: Math.max(0, targetLeft),
+        behavior: 'smooth',
+      });
+    }
+
+    setHighlightedColumnKey(colKey);
+    if (highlightTimerRef.current) {
+      clearTimeout(highlightTimerRef.current);
+    }
+    highlightTimerRef.current = setTimeout(() => {
+      setHighlightedColumnKey((prev) => (prev === colKey ? null : prev));
+    }, 1200);
+  };
+
+  const getColumnHeaderProps = (colKey: string, label: string, baseClass: string) => {
+    const isHighlighted = highlightedColumnKey === colKey;
+    return {
+      'data-col': colKey,
+      role: 'button' as const,
+      tabIndex: 0,
+      title: `Scroll to ${label}`,
+      onClick: (e: React.MouseEvent<HTMLTableCellElement>) => {
+        handleScrollToColumn(colKey, e.currentTarget);
+      },
+      onKeyDown: (e: React.KeyboardEvent<HTMLTableCellElement>) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          handleScrollToColumn(colKey, e.currentTarget);
+        }
+      },
+      className: `${baseClass} cursor-pointer select-none transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8b5e34]/60 ${
+        isHighlighted
+          ? 'bg-[#eadbc4] text-[#24160c] shadow-[inset_0_-2px_0_0_#7c4a21]'
+          : 'hover:bg-[#f3eadc] hover:text-[#24160c]'
+      }`,
+    };
+  };
 
   // Sync URL query params (Dashboard card navigation, direct URLs, browser Back/Forward)
   useEffect(() => {
@@ -1603,7 +1659,7 @@ function ProjectsListContent() {
         </div>
 
         {/* Desktop Table View */}
-        <div className="hidden md:block overflow-x-auto">
+        <div ref={tableScrollRef} className="hidden md:block overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-[#fbf9f5] text-stone-600 uppercase tracking-wider text-[10px] font-semibold border-b border-[#e8decb]">
               {isCancelledView ? (
@@ -1618,19 +1674,19 @@ function ProjectsListContent() {
                 </tr>
               ) : (
                 <tr>
-                  <th className="px-3 py-3 whitespace-nowrap">Project ID</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Customer Name</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Site Name</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Supervisor</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Installation Date</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Removal Date</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Remaining Days</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Status</th>
-                  <th className="px-3 py-3 whitespace-nowrap text-right">Total Amount</th>
-                  <th className="px-3 py-3 whitespace-nowrap text-right">Payment Received</th>
-                  <th className="px-3 py-3 whitespace-nowrap text-right">Balance Amount</th>
-                  <th className="px-3 py-3 whitespace-nowrap">Follow-up Date</th>
-                  <th className="px-4 py-3 whitespace-nowrap text-center min-w-[220px] w-[220px]">Actions</th>
+                  <th {...getColumnHeaderProps('projectId', 'Project ID', 'px-3 py-3 whitespace-nowrap')}>Project ID</th>
+                  <th {...getColumnHeaderProps('customerName', 'Customer Name', 'px-3 py-3 whitespace-nowrap')}>Customer Name</th>
+                  <th {...getColumnHeaderProps('siteName', 'Site Name', 'px-3 py-3 whitespace-nowrap')}>Site Name</th>
+                  <th {...getColumnHeaderProps('supervisor', 'Supervisor', 'px-3 py-3 whitespace-nowrap')}>Supervisor</th>
+                  <th {...getColumnHeaderProps('installationDate', 'Installation Date', 'px-3 py-3 whitespace-nowrap')}>Installation Date</th>
+                  <th {...getColumnHeaderProps('removalDate', 'Removal Date', 'px-3 py-3 whitespace-nowrap')}>Removal Date</th>
+                  <th {...getColumnHeaderProps('remainingDays', 'Remaining Days', 'px-3 py-3 whitespace-nowrap')}>Remaining Days</th>
+                  <th {...getColumnHeaderProps('status', 'Status', 'px-3 py-3 whitespace-nowrap')}>Status</th>
+                  <th {...getColumnHeaderProps('totalAmount', 'Total Amount', 'px-3 py-3 whitespace-nowrap text-right')}>Total Amount</th>
+                  <th {...getColumnHeaderProps('paymentReceived', 'Payment Received', 'px-3 py-3 whitespace-nowrap text-right')}>Payment Received</th>
+                  <th {...getColumnHeaderProps('balanceAmount', 'Balance Amount', 'px-3 py-3 whitespace-nowrap text-right')}>Balance Amount</th>
+                  <th {...getColumnHeaderProps('followUpDate', 'Follow-up Date', 'px-3 py-3 whitespace-nowrap')}>Follow-up Date</th>
+                  <th {...getColumnHeaderProps('actions', 'Actions', 'px-4 py-3 whitespace-nowrap text-center min-w-[220px] w-[220px]')}>Actions</th>
                 </tr>
               )}
             </thead>

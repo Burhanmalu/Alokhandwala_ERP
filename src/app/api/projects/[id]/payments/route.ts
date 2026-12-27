@@ -468,3 +468,195 @@ export async function PATCH(
   }
 }
 
+export async function PUT(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const auth = await requireApiAuth(req, { permission: 'BILLING_RECORD_PAYMENT' });
+    if (!auth.ok) return auth.response;
+
+    const { id } = await params;
+    const body = await req.json();
+
+    const paymentId = String(body.paymentId || '').trim();
+    const paymentDate = String(body.paymentDate || '').trim();
+    const amount = Math.round((Number(body.amount) || 0) * 100) / 100;
+    const rawMode = String(body.paymentMode || 'CASH').toUpperCase() as ScaffoldingPaymentMode;
+    const paymentMode: ScaffoldingPaymentMode = VALID_MODES.has(rawMode) ? rawMode : 'OTHER';
+    const transactionReference = body.transactionReference
+      ? String(body.transactionReference).trim()
+      : undefined;
+    const remarks = body.remarks ? String(body.remarks).trim() : undefined;
+    const receivedByName = String(body.receivedByName || '').trim();
+    const editReason = String(body.editReason || '').trim();
+
+    if (!paymentId) {
+      return NextResponse.json({ success: false, error: 'paymentId is required.' }, { status: 400 });
+    }
+    if (!paymentDate || isNaN(Date.parse(paymentDate))) {
+      return NextResponse.json({ success: false, error: 'A valid Payment Date is required.' }, { status: 400 });
+    }
+    if (isNaN(amount) || amount <= 0) {
+      return NextResponse.json({ success: false, error: 'Amount Received must be greater than ₹0.' }, { status: 400 });
+    }
+    if (!receivedByName) {
+      return NextResponse.json({ success: false, error: 'Received By is required.' }, { status: 400 });
+    }
+    if (!editReason) {
+      return NextResponse.json({ success: false, error: 'Reason for editing is required.' }, { status: 400 });
+    }
+
+    const updatedProject = await dbStore.transaction(
+      async (state) => {
+        const project = state.projects.find((p) => p.id === id || p.projectCode === id);
+        if (!project) {
+          throw new Error('Project not found.');
+        }
+
+        const tx = (project.scaffoldingPayments || []).find((p) => p.id === paymentId);
+        if (!tx) {
+          throw new Error('Payment transaction not found.');
+        }
+        if (tx.isReversed) {
+          throw new Error(
+            'Reversed payment transactions cannot be edited. Please use the appropriate correction workflow.'
+          );
+        }
+        if (tx.isLegacy || tx.paymentMode === ('LEGACY' as any)) {
+          throw new Error('Legacy historical payment records cannot be edited directly.');
+        }
+
+        const now = new Date().toISOString();
+        const previousState = {
+          paymentDate: tx.paymentDate,
+          amount: tx.amount,
+          paymentMode: tx.paymentMode,
+          transactionReference: tx.transactionReference || null,
+          remarks: tx.remarks || null,
+          receivedByName: tx.receivedByName || tx.recordedByName,
+        };
+
+        const oldAmount = Number(tx.amount) || 0;
+        const delta = Math.round((amount - oldAmount) * 100) / 100;
+
+        // Validate unit/project balance limits before mutating
+        if ((!tx.chargeCategory || tx.chargeCategory === 'SCAFFOLDING') && tx.scaffoldingId !== 'PROJECT_GENERAL') {
+          const item = (project.scaffoldingItems || []).find((s) => s.id === tx.scaffoldingId);
+          if (item) {
+            const otherActiveSum = (project.scaffoldingPayments || [])
+              .filter(
+                (p) =>
+                  p.id !== tx.id &&
+                  !p.isReversed &&
+                  (!p.chargeCategory || p.chargeCategory === 'SCAFFOLDING') &&
+                  p.scaffoldingId === tx.scaffoldingId
+              )
+              .reduce((s, p) => s + (Number(p.amount) || 0), 0);
+            if (Math.round((otherActiveSum + amount) * 100) / 100 > (Number(item.amount) || 0) + 0.01) {
+              throw new Error(
+                `Updated amount exceeds agreed balance for ${item.label} (max allowed: ₹${Math.max(0, Math.round(((Number(item.amount) || 0) - otherActiveSum) * 100) / 100).toLocaleString('en-IN')}).`
+              );
+            }
+          }
+        } else if (tx.chargeCategory === 'BUFFER_PERIOD' && tx.bufferRecordId) {
+          const buf = (project.bufferHistory || []).find((b) => b.id === tx.bufferRecordId);
+          if (buf) {
+            const nextPaid = Math.round(((Number(buf.paidAmount) || 0) + delta) * 100) / 100;
+            if (nextPaid < 0 || nextPaid > (Number(buf.chargeAmount) || 0) + 0.01) {
+              throw new Error('Updated amount exceeds buffer period charge.');
+            }
+            buf.paidAmount = nextPaid;
+            buf.balanceAmount = Math.max(0, Math.round(((Number(buf.chargeAmount) || 0) - nextPaid) * 100) / 100);
+            buf.paymentStatus = nextPaid <= 0 ? 'UNPAID' : buf.balanceAmount <= 0 ? 'PAID' : 'PARTIALLY_PAID';
+          }
+        } else if (tx.chargeCategory === 'EXTEND_RENTAL' && tx.extensionRecordId) {
+          const ext = (project.rentalExtensionHistory || []).find((r) => r.id === tx.extensionRecordId);
+          if (ext) {
+            const nextPaid = Math.round(((Number(ext.paidAmount) || 0) + delta) * 100) / 100;
+            if (nextPaid < 0 || nextPaid > (Number(ext.chargeAmount) || 0) + 0.01) {
+              throw new Error('Updated amount exceeds extra rental charge.');
+            }
+            ext.paidAmount = nextPaid;
+            ext.balanceAmount = Math.max(0, Math.round(((Number(ext.chargeAmount) || 0) - nextPaid) * 100) / 100);
+            ext.paymentStatus = nextPaid <= 0 ? 'UNPAID' : ext.balanceAmount <= 0 ? 'PAID' : 'PARTIALLY_PAID';
+          }
+        }
+
+        // Update only editable fields; preserve id, recordedById, recordedByName, createdAt
+        tx.paymentDate = paymentDate;
+        tx.amount = amount;
+        tx.paymentMode = paymentMode;
+        tx.transactionReference = transactionReference;
+        tx.remarks = remarks;
+        tx.receivedByName = receivedByName;
+
+        const summary = recomputeProjectScaffoldingTotals(project, now);
+
+        const customer = state.customers.find((c) => c.id === project.customerId);
+        if (customer) {
+          const stats = computeCustomerStatsFromProjects(customer.id, state.projects);
+          customer.outstandingBalance = stats.outstandingBalance;
+          customer.activeRentalsCount = stats.activeRentalsCount;
+          customer.updatedAt = now;
+        }
+
+        ReminderService.syncProjectPaymentReminderInState(state, project);
+
+        const updatedValues = {
+          paymentDate: tx.paymentDate,
+          amount: tx.amount,
+          paymentMode: tx.paymentMode,
+          transactionReference: tx.transactionReference || null,
+          remarks: tx.remarks || null,
+          receivedByName: tx.receivedByName,
+        };
+
+        state.activityEvents.unshift({
+          id: `act-pay-edit-${Date.now()}`,
+          projectId: project.id,
+          eventType: 'SCAFFOLDING_PAYMENT_EDITED',
+          eventTitle: 'Payment Transaction Edited',
+          eventDescription: `Payment ${tx.id} updated (₹${oldAmount.toLocaleString('en-IN')} → ₹${amount.toLocaleString('en-IN')}, Received By: ${receivedByName}). Reason: ${editReason}`,
+          actorId: auth.user.id,
+          actorName: auth.user.fullName,
+          actorRole: auth.user.role,
+          metadata: {
+            paymentId: tx.id,
+            editReason,
+            previousState,
+            updatedValues,
+          },
+          createdAt: now,
+        });
+
+        state.auditLogs.unshift({
+          id: `aud-pay-edit-${Date.now()}`,
+          actorId: auth.user.id,
+          actorEmail: auth.user.fullName,
+          actorRole: auth.user.role,
+          action: 'SCAFFOLDING_PAYMENT_EDITED',
+          entityTable: 'projects',
+          entityId: project.id,
+          oldState: { paymentId: tx.id, ...previousState },
+          newState: { paymentId: tx.id, ...updatedValues, editReason, projectTotalBalance: summary.totalBalance },
+          createdAt: now,
+        });
+
+        return project;
+      },
+      ['projects', 'customers', 'notifications', 'activityEvents', 'auditLogs']
+    );
+
+    return NextResponse.json({ success: true, data: updatedProject }, { status: 200 });
+  } catch (error: any) {
+    const classified = classifyDbError(error);
+    console.error(`[API /api/projects/[id]/payments] PUT error [${classified.code}]:`, classified.message);
+    return NextResponse.json(
+      { success: false, code: classified.code, error: classified.message || 'Failed to update payment.' },
+      { status: classified.isDbError ? classified.status : 400 }
+    );
+  }
+}
+
+

@@ -195,6 +195,16 @@ export default function ProjectWorkspacePage({
   const [paymentRemarksInput, setPaymentRemarksInput] = useState<string>('');
   const [paymentReceivedByInput, setPaymentReceivedByInput] = useState<string>('');
   const [selectedPaymentDetail, setSelectedPaymentDetail] = useState<any | null>(null);
+  const [editingPaymentMode, setEditingPaymentMode] = useState(false);
+  const [editPayDate, setEditPayDate] = useState('');
+  const [editPayAmount, setEditPayAmount] = useState('');
+  const [editPayMode, setEditPayMode] = useState<'CASH' | 'UPI' | 'BANK_TRANSFER' | 'CHEQUE' | 'OTHER'>('CASH');
+  const [editPayRef, setEditPayRef] = useState('');
+  const [editPayRemarks, setEditPayRemarks] = useState('');
+  const [editPayReceivedBy, setEditPayReceivedBy] = useState('');
+  const [editPayReason, setEditPayReason] = useState('');
+  const [editPayError, setEditPayError] = useState<string | null>(null);
+  const [savingEditPayment, setSavingEditPayment] = useState(false);
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [reversingPaymentId, setReversingPaymentId] = useState<string | null>(null);
@@ -664,6 +674,86 @@ export default function ProjectWorkspacePage({
     }
   };
 
+  const handleStartEditPayment = () => {
+    if (!selectedPaymentDetail) return;
+    setEditPayDate(selectedPaymentDetail.paymentDate || '');
+    setEditPayAmount(String(selectedPaymentDetail.amount ?? ''));
+    const mode = String(selectedPaymentDetail.paymentMode || 'CASH').toUpperCase();
+    setEditPayMode(
+      (['CASH', 'UPI', 'BANK_TRANSFER', 'CHEQUE', 'OTHER'].includes(mode) ? mode : 'CASH') as any
+    );
+    setEditPayRef(selectedPaymentDetail.transactionReference || '');
+    setEditPayRemarks(selectedPaymentDetail.remarks || '');
+    setEditPayReceivedBy(
+      selectedPaymentDetail.receivedByName || selectedPaymentDetail.recordedByName || ''
+    );
+    setEditPayReason('');
+    setEditPayError(null);
+    setEditingPaymentMode(true);
+  };
+
+  const handleSaveEditedPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!project || !selectedPaymentDetail || savingEditPayment) return;
+    setEditPayError(null);
+
+    const amt = Number(editPayAmount);
+    if (!editPayDate) {
+      setEditPayError('Payment Date is required.');
+      return;
+    }
+    if (isNaN(amt) || amt <= 0) {
+      setEditPayError('Amount Received must be greater than ₹0.');
+      return;
+    }
+    if (!editPayReceivedBy.trim()) {
+      setEditPayError('Received By is required.');
+      return;
+    }
+    if (!editPayReason.trim()) {
+      setEditPayError('Reason for editing is required.');
+      return;
+    }
+
+    setSavingEditPayment(true);
+    try {
+      const res = await fetch(`/api/projects/${project.id}/payments`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          paymentId: selectedPaymentDetail.id,
+          paymentDate: editPayDate,
+          amount: amt,
+          paymentMode: editPayMode,
+          transactionReference: editPayRef.trim() || undefined,
+          remarks: editPayRemarks.trim() || undefined,
+          receivedByName: editPayReceivedBy.trim(),
+          editReason: editPayReason.trim(),
+        }),
+      });
+      const json = await res.json();
+      if (!res.ok || !json.success) {
+        throw new Error(json.error || 'Failed to update payment.');
+      }
+      setProject((prev: any) => ({ ...prev, ...json.data }));
+      const refreshedTx = (json.data?.scaffoldingPayments || []).find(
+        (p: any) => p.id === selectedPaymentDetail.id
+      );
+      if (refreshedTx) {
+        setSelectedPaymentDetail(refreshedTx);
+      }
+      setEditingPaymentMode(false);
+      setRentalBanner({
+        type: 'success',
+        text: `Payment transaction ${selectedPaymentDetail.id} updated successfully.`,
+      });
+    } catch (err: any) {
+      setEditPayError(err?.message || 'Failed to update payment.');
+    } finally {
+      setSavingEditPayment(false);
+    }
+  };
+
   const handleOpenReopenModal = () => {
     setReopenReasonPreset('Incorrect dismantling completion');
     setReopenReasonNotes('');
@@ -825,9 +915,9 @@ export default function ProjectWorkspacePage({
       setProject((prev: any) =>
         prev
           ? {
-              ...prev,
-              photos: json.data?.photos ?? (prev.photos || []).filter((p: any) => p.id !== photoToDelete.id),
-            }
+            ...prev,
+            photos: json.data?.photos ?? (prev.photos || []).filter((p: any) => p.id !== photoToDelete.id),
+          }
           : prev
       );
       if (previewPhoto?.id === photoToDelete.id) {
@@ -915,25 +1005,25 @@ export default function ProjectWorkspacePage({
     const title = isNetwork
       ? 'Connection Failed'
       : isServer
-      ? 'Unable to Load Project'
-      : isUnauth
-      ? 'Access Restricted'
-      : 'Project Not Found';
+        ? 'Unable to Load Project'
+        : isUnauth
+          ? 'Access Restricted'
+          : 'Project Not Found';
 
     const description = isNetwork
       ? 'Unable to connect to the server. Check your internet connection and try again.'
       : isServer
-      ? 'Unable to load project details. Please try again.'
-      : isUnauth
-      ? 'You do not have permission to view this project.'
-      : "We couldn't find this project. It may have been deleted, moved, or the project link may be incorrect.";
+        ? 'Unable to load project details. Please try again.'
+        : isUnauth
+          ? 'You do not have permission to view this project.'
+          : "We couldn't find this project. It may have been deleted, moved, or the project link may be incorrect.";
 
     const handleCopyId = () => {
       if (typeof navigator !== 'undefined' && navigator.clipboard) {
         navigator.clipboard.writeText(String(id)).then(() => {
           setCopiedProjectId(true);
           setTimeout(() => setCopiedProjectId(false), 2000);
-        }).catch(() => {});
+        }).catch(() => { });
       }
     };
 
@@ -1094,8 +1184,8 @@ export default function ProjectWorkspacePage({
       {rentalBanner && (
         <div
           className={`p-3.5 rounded-lg border text-xs flex items-center justify-between gap-2 shadow-2xs ${rentalBanner.type === 'success'
-              ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
-              : 'bg-rose-50 border-rose-300 text-rose-900'
+            ? 'bg-emerald-50 border-emerald-300 text-emerald-900'
+            : 'bg-rose-50 border-rose-300 text-rose-900'
             }`}
         >
           <div className="flex items-center gap-2">
@@ -1149,27 +1239,25 @@ export default function ProjectWorkspacePage({
             </span>
             {!colorInfo.isPreInstallation && (
               <span
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold border ${
-                  colorInfo.color === 'GREEN'
-                    ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
-                    : colorInfo.color === 'BLUE'
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-xs font-semibold border ${colorInfo.color === 'GREEN'
+                  ? 'bg-emerald-100 text-emerald-900 border-emerald-300'
+                  : colorInfo.color === 'BLUE'
                     ? 'bg-sky-100 text-sky-900 border-sky-300'
                     : colorInfo.color === 'RED'
-                    ? 'bg-rose-100 text-rose-900 border-rose-300'
-                    : 'bg-white text-stone-700 border-stone-300'
-                }`}
+                      ? 'bg-rose-100 text-rose-900 border-rose-300'
+                      : 'bg-white text-stone-700 border-stone-300'
+                  }`}
                 title={colorInfo.reason}
               >
                 <span
-                  className={`w-2 h-2 rounded-full ${
-                    colorInfo.color === 'GREEN'
-                      ? 'bg-emerald-500'
-                      : colorInfo.color === 'BLUE'
+                  className={`w-2 h-2 rounded-full ${colorInfo.color === 'GREEN'
+                    ? 'bg-emerald-500'
+                    : colorInfo.color === 'BLUE'
                       ? 'bg-sky-500'
                       : colorInfo.color === 'RED'
-                      ? 'bg-rose-600'
-                      : 'bg-stone-400'
-                  }`}
+                        ? 'bg-rose-600'
+                        : 'bg-stone-400'
+                    }`}
                 />
                 <span>{colorInfo.shortLabel}</span>
               </span>
@@ -1181,8 +1269,8 @@ export default function ProjectWorkspacePage({
             )}
             <span
               className={`inline-flex items-center gap-1.5 px-3 py-1 rounded text-xs border ${remainingDaysInfo.severity === 'danger' || remainingDaysInfo.severity === 'overdue'
-                  ? 'font-bold shadow-2xs'
-                  : 'font-semibold'
+                ? 'font-bold shadow-2xs'
+                : 'font-semibold'
                 } ${remainingDaysInfo.badgeClass}`}
             >
               <span className={`w-2 h-2 rounded-full ${remainingDaysInfo.dotClass}`} />
@@ -1251,11 +1339,10 @@ export default function ProjectWorkspacePage({
                     type="button"
                     onClick={handleOpenBufferModal}
                     title="Open Buffer Period modal to configure or add buffer days"
-                    className={`h-9 px-3 rounded-md text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs ${
-                      project.status === 'BUFFER_PERIOD' || Boolean(project.bufferEndDate)
-                        ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold'
-                        : 'bg-[#fbf7f0] hover:bg-[#f4ebe1] text-[#78350f] border border-[#ebdcc9] font-semibold'
-                    }`}
+                    className={`h-9 px-3 rounded-md text-xs transition flex items-center justify-center gap-1.5 cursor-pointer shadow-2xs ${project.status === 'BUFFER_PERIOD' || Boolean(project.bufferEndDate)
+                      ? 'bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 font-bold'
+                      : 'bg-[#fbf7f0] hover:bg-[#f4ebe1] text-[#78350f] border border-[#ebdcc9] font-semibold'
+                      }`}
                   >
                     <Clock className="w-3.5 h-3.5 text-[#8f6541]" />
                     <span>
@@ -1287,11 +1374,10 @@ export default function ProjectWorkspacePage({
                         ? 'Pending Challan materials must be reconciled before dismantling'
                         : 'Verify Challan reconciliation and proceed to Dismantle'
                     }
-                    className={`h-9 px-3.5 rounded-md text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60 ${
-                      project.challanReconciliation && !project.challanReconciliation.allowed
-                        ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300'
-                        : 'bg-rose-700 hover:bg-rose-800 text-white'
-                    }`}
+                    className={`h-9 px-3.5 rounded-md text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60 ${project.challanReconciliation && !project.challanReconciliation.allowed
+                      ? 'bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300'
+                      : 'bg-rose-700 hover:bg-rose-800 text-white'
+                      }`}
                   >
                     {checkingDismantle ? (
                       <Loader2 className="w-3.5 h-3.5 animate-spin" />
@@ -1534,8 +1620,8 @@ export default function ProjectWorkspacePage({
                 <span className="text-stone-500">Remaining Days</span>
                 <span
                   className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded text-[11px] border ${remainingDaysInfo.severity === 'danger' || remainingDaysInfo.severity === 'overdue'
-                      ? 'font-bold'
-                      : 'font-semibold'
+                    ? 'font-bold'
+                    : 'font-semibold'
                     } ${remainingDaysInfo.badgeClass}`}
                 >
                   <span className={`w-1.5 h-1.5 rounded-full ${remainingDaysInfo.dotClass}`} />
@@ -1786,9 +1872,8 @@ export default function ProjectWorkspacePage({
                                   {formatINR(scafTotalReceived, scafTotalReceived % 1 !== 0)}
                                 </td>
                                 <td
-                                  className={`px-3 py-2.5 text-right font-bold whitespace-nowrap ${
-                                    scafTotalOverdue > 0 ? 'text-orange-700' : 'text-emerald-700'
-                                  }`}
+                                  className={`px-3 py-2.5 text-right font-bold whitespace-nowrap ${scafTotalOverdue > 0 ? 'text-orange-700' : 'text-emerald-700'
+                                    }`}
                                 >
                                   {formatINR(scafTotalOverdue, scafTotalOverdue % 1 !== 0)}
                                 </td>
@@ -1934,11 +2019,10 @@ export default function ProjectWorkspacePage({
                           .map((tx: any) => (
                             <div
                               key={tx.id}
-                              className={`p-3 rounded-lg border text-xs space-y-1.5 ${
-                                tx.isReversed
-                                  ? 'bg-rose-50/60 border-rose-200 opacity-75'
-                                  : 'bg-[#fbf9f5] border-[#e5dac8]'
-                              }`}
+                              className={`p-3 rounded-lg border text-xs space-y-1.5 ${tx.isReversed
+                                ? 'bg-rose-50/60 border-rose-200 opacity-75'
+                                : 'bg-[#fbf9f5] border-[#e5dac8]'
+                                }`}
                             >
                               <div className="flex items-center justify-between gap-2">
                                 <span className="font-mono font-semibold text-[#24160c]">
@@ -2582,10 +2666,10 @@ export default function ProjectWorkspacePage({
                         <div className="flex flex-wrap items-center gap-2">
                           <span
                             className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${isBuffer
-                                ? 'bg-amber-50 text-amber-900 border-amber-300'
-                                : isManual
-                                  ? 'bg-stone-100 text-stone-800 border-stone-300'
-                                  : 'bg-[#f4ebe1] text-[#714f36] border-[#d6b692]'
+                              ? 'bg-amber-50 text-amber-900 border-amber-300'
+                              : isManual
+                                ? 'bg-stone-100 text-stone-800 border-stone-300'
+                                : 'bg-[#f4ebe1] text-[#714f36] border-[#d6b692]'
                               }`}
                           >
                             {isBuffer ? 'Buffer Period' : isManual ? 'Manual Date Edit' : 'Extend Rental'}
@@ -2597,11 +2681,10 @@ export default function ProjectWorkspacePage({
                           )}
                           {isBuffer && entry.paymentStatus && (
                             <span
-                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${
-                                entry.paymentStatus === 'PAID'
-                                  ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
-                                  : 'bg-stone-100 text-stone-700 border-stone-300'
-                              }`}
+                              className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider border ${entry.paymentStatus === 'PAID'
+                                ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                                : 'bg-stone-100 text-stone-700 border-stone-300'
+                                }`}
                             >
                               {entry.paymentStatus === 'PAID' ? 'Paid' : 'Unpaid'}
                             </span>
@@ -3283,93 +3366,285 @@ export default function ProjectWorkspacePage({
         </div>
       )}
 
-      {/* PAYMENT TRANSACTION DETAILS MODAL */}
+      {/* PAYMENT TRANSACTION DETAILS & EDIT MODAL */}
       {selectedPaymentDetail && (
         <div className="fixed inset-0 z-50 bg-[#140b06]/75 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="fixed inset-0" onClick={() => setSelectedPaymentDetail(null)} />
-          <div className="relative z-10 w-full max-w-md bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs">
-            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between">
+          <div
+            className="fixed inset-0"
+            onClick={() => {
+              if (!savingEditPayment) {
+                setEditingPaymentMode(false);
+                setSelectedPaymentDetail(null);
+              }
+            }}
+          />
+          <div className="relative z-10 w-full max-w-md bg-white rounded-xl border border-[#d6c7b2] shadow-2xl overflow-hidden text-xs max-h-[90dvh] flex flex-col">
+            <div className="bg-[#24160c] px-5 py-3.5 text-white flex items-center justify-between shrink-0">
               <div>
-                <h3 className="text-sm font-bold">Payment Transaction Details</h3>
+                <h3 className="text-sm font-bold">
+                  {editingPaymentMode ? 'Edit Payment Transaction' : 'Payment Transaction Details'}
+                </h3>
                 <p className="text-[11px] font-mono text-[#c79e7c]">{selectedPaymentDetail.id}</p>
               </div>
               <button
                 type="button"
-                onClick={() => setSelectedPaymentDetail(null)}
+                disabled={savingEditPayment}
+                onClick={() => {
+                  setEditingPaymentMode(false);
+                  setSelectedPaymentDetail(null);
+                }}
                 className="p-1 text-stone-300 hover:text-white cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="p-5 space-y-2.5">
-              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
-                <span className="text-stone-500">Payment Date</span>
-                <span className="font-mono font-semibold text-[#24160c]">
-                  {selectedPaymentDetail.paymentDate ? formatDate(selectedPaymentDetail.paymentDate) : 'Legacy Record (Date unavailable)'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
-                <span className="text-stone-500">Amount Received</span>
-                <span className="font-mono font-bold text-emerald-700">
-                  {formatINR(Number(selectedPaymentDetail.amount) || 0, (Number(selectedPaymentDetail.amount) || 0) % 1 !== 0)}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
-                <span className="text-stone-500">Payment Mode</span>
-                <span className="font-semibold text-[#24160c]">
-                  {selectedPaymentDetail.isLegacy || selectedPaymentDetail.paymentMode === 'LEGACY'
-                    ? 'Legacy / Historical Payment'
-                    : String(selectedPaymentDetail.paymentMode || 'CASH').replace(/_/g, ' ')}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
-                <span className="text-stone-500">Transaction Reference</span>
-                <span className="font-mono text-[#24160c]">
-                  {selectedPaymentDetail.transactionReference || '—'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
-                <span className="text-stone-500">Received By</span>
-                <span className="font-semibold text-[#24160c]">
-                  {selectedPaymentDetail.receivedByName || selectedPaymentDetail.recordedByName || 'Legacy Record'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
-                <span className="text-stone-500">Recorded By</span>
-                <span className="font-semibold text-stone-700">
-                  {selectedPaymentDetail.recordedByName || 'Legacy Record'}
-                </span>
-              </div>
-              <div className="flex justify-between py-1 border-b border-[#f0e8db]">
-                <span className="text-stone-500">Recorded Timestamp</span>
-                <span className="font-mono text-[11px] text-stone-600">
-                  {selectedPaymentDetail.createdAt ? new Date(selectedPaymentDetail.createdAt).toLocaleString('en-IN') : '—'}
-                </span>
-              </div>
-              {selectedPaymentDetail.remarks && (
-                <div className="py-1">
-                  <span className="text-stone-500 block mb-1">Payment Note</span>
-                  <p className="p-2 bg-[#fbf9f5] border border-[#e8decb] rounded text-[#24160c]">
-                    {selectedPaymentDetail.remarks}
-                  </p>
+
+            {editingPaymentMode ? (
+              <form onSubmit={handleSaveEditedPayment} className="flex flex-col flex-1 overflow-hidden">
+                <div className="p-5 space-y-3 overflow-y-auto flex-1">
+                  {editPayError && (
+                    <div className="p-2.5 bg-rose-50 border border-rose-300 rounded text-rose-800 font-semibold">
+                      {editPayError}
+                    </div>
+                  )}
+
+                  {/* Protected Read-Only Fields */}
+                  <div className="p-2.5 bg-[#fbf9f5] border border-[#e8decb] rounded-md space-y-1 text-[11px]">
+                    <div className="flex justify-between">
+                      <span className="text-stone-500">Transaction ID</span>
+                      <span className="font-mono font-semibold text-[#24160c]">{selectedPaymentDetail.id}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-stone-500">Recorded By</span>
+                      <span className="font-semibold text-stone-700">{selectedPaymentDetail.recordedByName || 'Legacy Record'}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-stone-500">Recorded Timestamp</span>
+                      <span className="font-mono text-stone-600">
+                        {selectedPaymentDetail.createdAt ? new Date(selectedPaymentDetail.createdAt).toLocaleString('en-IN') : '—'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#4d301c] mb-1">
+                        Payment Date <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        disabled={savingEditPayment}
+                        value={editPayDate}
+                        onChange={(e) => setEditPayDate(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#4d301c] mb-1">
+                        Amount Received (₹) <span className="text-rose-600">*</span>
+                      </label>
+                      <input
+                        type="number"
+                        min="0.01"
+                        step="0.01"
+                        required
+                        disabled={savingEditPayment}
+                        value={editPayAmount}
+                        onChange={(e) => setEditPayAmount(e.target.value)}
+                        className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-mono font-bold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-semibold text-[#4d301c] mb-1">
+                        Payment Mode <span className="text-rose-600">*</span>
+                      </label>
+                      <select
+                        disabled={savingEditPayment}
+                        value={editPayMode}
+                        onChange={(e) => setEditPayMode(e.target.value as any)}
+                        className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                      >
+                        <option value="CASH">Cash</option>
+                        <option value="UPI">UPI</option>
+                        <option value="BANK_TRANSFER">Bank Transfer</option>
+                        <option value="CHEQUE">Cheque</option>
+                        <option value="OTHER">Other</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block font-semibold text-[#4d301c] mb-1">
+                        Transaction Reference
+                      </label>
+                      <input
+                        type="text"
+                        disabled={savingEditPayment}
+                        value={editPayRef}
+                        onChange={(e) => setEditPayRef(e.target.value)}
+                        placeholder="UTR / UPI / Cheque No."
+                        className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#4d301c] mb-1">
+                      Received By <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      disabled={savingEditPayment}
+                      value={editPayReceivedBy}
+                      onChange={(e) => setEditPayReceivedBy(e.target.value)}
+                      className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md font-semibold text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#4d301c] mb-1">
+                      Payment Note (Optional)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={savingEditPayment}
+                      value={editPayRemarks}
+                      onChange={(e) => setEditPayRemarks(e.target.value)}
+                      className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block font-semibold text-[#4d301c] mb-1">
+                      Reason for Editing <span className="text-rose-600">*</span>
+                    </label>
+                    <input
+                      type="text"
+                      required
+                      disabled={savingEditPayment}
+                      value={editPayReason}
+                      onChange={(e) => setEditPayReason(e.target.value)}
+                      placeholder="e.g. Corrected Received By name / Updated payment amount"
+                      className="w-full px-3 py-2 bg-[#fbf9f5] border border-[#d6c7b2] rounded-md text-[#24160c] focus:bg-white focus:border-[#8f6541] focus:outline-none"
+                    />
+                  </div>
                 </div>
-              )}
-              {selectedPaymentDetail.isReversed && (
-                <div className="p-2.5 bg-rose-50 border border-rose-200 rounded text-rose-800 space-y-0.5">
-                  <div className="font-bold">Reversed by {selectedPaymentDetail.reversedBy || 'Admin'}</div>
-                  <div>Reason: {selectedPaymentDetail.reversalReason || '—'}</div>
+
+                <div className="px-5 py-3 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={savingEditPayment}
+                    onClick={() => {
+                      setEditingPaymentMode(false);
+                      setEditPayError(null);
+                    }}
+                    className="px-4 py-1.5 bg-white border border-[#d6c7b2] rounded-md font-semibold text-stone-700 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingEditPayment}
+                    className="px-4 py-1.5 bg-[#24160c] hover:bg-[#382315] text-[#c79e7c] rounded-md font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                  >
+                    {savingEditPayment && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                    <span>{savingEditPayment ? 'Saving...' : 'Save Changes'}</span>
+                  </button>
                 </div>
-              )}
-            </div>
-            <div className="px-5 py-3 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end">
-              <button
-                type="button"
-                onClick={() => setSelectedPaymentDetail(null)}
-                className="px-4 py-1.5 bg-[#24160c] text-[#c79e7c] rounded-md font-bold cursor-pointer"
-              >
-                Close
-              </button>
-            </div>
+              </form>
+            ) : (
+              <>
+                <div className="p-5 space-y-2.5 overflow-y-auto flex-1">
+                  <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                    <span className="text-stone-500">Payment Date</span>
+                    <span className="font-mono font-semibold text-[#24160c]">
+                      {selectedPaymentDetail.paymentDate ? formatDate(selectedPaymentDetail.paymentDate) : 'Legacy Record (Date unavailable)'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                    <span className="text-stone-500">Amount Received</span>
+                    <span className="font-mono font-bold text-emerald-700">
+                      {formatINR(Number(selectedPaymentDetail.amount) || 0, (Number(selectedPaymentDetail.amount) || 0) % 1 !== 0)}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                    <span className="text-stone-500">Payment Mode</span>
+                    <span className="font-semibold text-[#24160c]">
+                      {selectedPaymentDetail.isLegacy || selectedPaymentDetail.paymentMode === 'LEGACY'
+                        ? 'Legacy / Historical Payment'
+                        : String(selectedPaymentDetail.paymentMode || 'CASH').replace(/_/g, ' ')}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                    <span className="text-stone-500">Transaction Reference</span>
+                    <span className="font-mono text-[#24160c]">
+                      {selectedPaymentDetail.transactionReference || '—'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                    <span className="text-stone-500">Received By</span>
+                    <span className="font-semibold text-[#24160c]">
+                      {selectedPaymentDetail.receivedByName || selectedPaymentDetail.recordedByName || 'Legacy Record'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                    <span className="text-stone-500">Recorded By</span>
+                    <span className="font-semibold text-stone-700">
+                      {selectedPaymentDetail.recordedByName || 'Legacy Record'}
+                    </span>
+                  </div>
+                  <div className="flex justify-between py-1 border-b border-[#f0e8db]">
+                    <span className="text-stone-500">Recorded Timestamp</span>
+                    <span className="font-mono text-[11px] text-stone-600">
+                      {selectedPaymentDetail.createdAt ? new Date(selectedPaymentDetail.createdAt).toLocaleString('en-IN') : '—'}
+                    </span>
+                  </div>
+                  {selectedPaymentDetail.remarks && (
+                    <div className="py-1">
+                      <span className="text-stone-500 block mb-1">Payment Note</span>
+                      <p className="p-2 bg-[#fbf9f5] border border-[#e8decb] rounded text-[#24160c]">
+                        {selectedPaymentDetail.remarks}
+                      </p>
+                    </div>
+                  )}
+                  {selectedPaymentDetail.isReversed && (
+                    <div className="p-2.5 bg-rose-50 border border-rose-200 rounded text-rose-800 space-y-0.5">
+                      <div className="font-bold">Reversed by {selectedPaymentDetail.reversedBy || 'Admin'}</div>
+                      <div>Reason: {selectedPaymentDetail.reversalReason || '—'}</div>
+                      <div className="text-[10px] italic pt-0.5">
+                        Reversed transactions cannot be edited; use the correction workflow.
+                      </div>
+                    </div>
+                  )}
+                </div>
+                <div className="px-5 py-3 bg-[#fbf9f5] border-t border-[#e8decb] flex justify-end gap-2 shrink-0">
+                  {!selectedPaymentDetail.isReversed &&
+                    !selectedPaymentDetail.isLegacy &&
+                    can('BILLING_RECORD_PAYMENT') && (
+                      <button
+                        type="button"
+                        onClick={handleStartEditPayment}
+                        className="px-4 py-1.5 bg-white hover:bg-[#f7f2eb] border border-[#d6c7b2] text-[#4d301c] rounded-md font-bold cursor-pointer"
+                      >
+                        Edit
+                      </button>
+                    )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingPaymentMode(false);
+                      setSelectedPaymentDetail(null);
+                    }}
+                    className="px-4 py-1.5 bg-[#24160c] text-[#c79e7c] rounded-md font-bold cursor-pointer"
+                  >
+                    Close
+                  </button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -1,6 +1,10 @@
 import { dbStore } from '../src/lib/db/store';
 import { ProjectAuditService } from '../src/lib/services/project-audit-service';
 import { computeProjectFinancialSummary } from '../src/lib/formatters';
+import { PUT as editPaymentPut } from '../src/app/api/projects/[id]/payments/route';
+import { createSessionToken } from '../src/lib/auth/session';
+import { initialUsers } from '../src/lib/db/seed-data';
+import { NextRequest } from 'next/server';
 
 function assert(cond: boolean, msg: string) {
   if (!cond) {
@@ -171,6 +175,94 @@ export async function runPaymentAndAuditUndoTests() {
   assert(paidExtEv?.canUndo === false, 'Paid rental extension is blocked from direct Audit Undo');
   assert(bufEv?.canUndo === true, 'Unpaid buffer period is eligible for Audit Undo');
   assert(payEv?.canUndo === true, 'Incoming payment is eligible for Audit Undo (reversal)');
+
+  // Test PUT /api/projects/[id]/payments (Edit Payment) in isolated IS_TEST mode
+  const adminToken = await createSessionToken(initialUsers[0].id, 'ADMIN', 300);
+  const supUser = initialUsers.find((u) => u.role === 'SUPERVISOR')!;
+  const supToken = await createSessionToken(supUser.id, 'SUPERVISOR', 300);
+
+  // Supervisor must be rejected with 403
+  const supReq = new NextRequest(`http://localhost/api/projects/${projId}/payments`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: `alokhandwala_session=${supToken}`,
+    },
+    body: JSON.stringify({
+      paymentId: 'pay-undo-1',
+      paymentDate: '2026-12-21',
+      amount: 6000,
+      paymentMode: 'UPI',
+      receivedByName: 'Burhanuddin Corrected',
+      editReason: 'Unauthorized test',
+    }),
+  });
+  const supRes = await editPaymentPut(supReq, { params: Promise.resolve({ id: projId }) });
+  assert(supRes.status === 403, `Supervisor is blocked from editing payments (got ${supRes.status})`);
+
+  // Admin edits payment successfully
+  const adminReq = new NextRequest(`http://localhost/api/projects/${projId}/payments`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: `alokhandwala_session=${adminToken}`,
+    },
+    body: JSON.stringify({
+      paymentId: 'pay-undo-1',
+      paymentDate: '2026-12-21',
+      amount: 6500,
+      paymentMode: 'UPI',
+      transactionReference: 'UTR-9988',
+      remarks: 'Updated note',
+      receivedByName: 'Burhanuddin Corrected',
+      editReason: 'Corrected amount and mode',
+    }),
+  });
+  const adminRes = await editPaymentPut(adminReq, { params: Promise.resolve({ id: projId }) });
+  const adminJson = await adminRes.json();
+  assert(adminRes.status === 200 && adminJson.success === true, 'Admin edits payment transaction successfully');
+
+  const editedTx = adminJson.data.scaffoldingPayments.find((p: any) => p.id === 'pay-undo-1');
+  assert(
+    editedTx.amount === 6500 &&
+      editedTx.paymentMode === 'UPI' &&
+      editedTx.paymentDate === '2026-12-21' &&
+      editedTx.transactionReference === 'UTR-9988' &&
+      editedTx.remarks === 'Updated note' &&
+      editedTx.receivedByName === 'Burhanuddin Corrected' &&
+      editedTx.recordedByName === 'Ali/Abdeali (Admin)' &&
+      editedTx.createdAt === '2026-12-20T10:00:00.000Z',
+    'Edited payment updates editable fields while preserving id, recordedByName, and createdAt'
+  );
+  assert(
+    adminJson.data.scaffoldingItems[0].receivedAmount === 6500 &&
+      adminJson.data.scaffoldingItems[0].balanceAmount === 3500,
+    'Unit receivedAmount and balanceAmount recalculate immediately after payment edit'
+  );
+
+  // Reversed payment cannot be edited
+  await dbStore.transaction((s) => {
+    const p = s.projects.find((x) => x.id === projId);
+    const tx = p?.scaffoldingPayments?.find((t) => t.id === 'pay-undo-1');
+    if (tx) tx.isReversed = true;
+  });
+  const revReq = new NextRequest(`http://localhost/api/projects/${projId}/payments`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      Cookie: `alokhandwala_session=${adminToken}`,
+    },
+    body: JSON.stringify({
+      paymentId: 'pay-undo-1',
+      paymentDate: '2026-12-21',
+      amount: 7000,
+      paymentMode: 'CASH',
+      receivedByName: 'Burhanuddin',
+      editReason: 'Should fail on reversed',
+    }),
+  });
+  const revRes = await editPaymentPut(revReq, { params: Promise.resolve({ id: projId }) });
+  assert(revRes.status === 400, `Reversed payment cannot be edited (got ${revRes.status})`);
 
   // Clean up test project from test store
   await dbStore.transaction((s) => {
