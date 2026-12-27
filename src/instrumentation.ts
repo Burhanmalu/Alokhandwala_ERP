@@ -31,8 +31,8 @@ export function register() {
           }
         };
 
-        // Delay startup sync slightly so initial HTTP requests & DB pool warm up cleanly
-        const initTimer = setTimeout(() => void runStartupSync(1), 1_500);
+        // Delay startup sync so initial HTTP requests & DB pool warm up cleanly
+        const initTimer = setTimeout(() => void runStartupSync(1), 8_000);
         if (typeof initTimer.unref === 'function') initTimer.unref();
 
         if (!globalForReminders.__alokhandwalaReminderTimer) {
@@ -40,7 +40,7 @@ export function register() {
             ReminderService.syncAllAndProcessDueReminders().catch((err) => {
               console.error('[ReminderScheduler] Interval check error:', err?.message || err);
             });
-          }, 60_000);
+          }, 5 * 60_000);
 
           if (typeof globalForReminders.__alokhandwalaReminderTimer.unref === 'function') {
             globalForReminders.__alokhandwalaReminderTimer.unref();

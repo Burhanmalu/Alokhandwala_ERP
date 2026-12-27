@@ -30,6 +30,7 @@ const ACTIVE_RENTAL_EXPIRY_STATUSES = new Set([
 export class ReminderService {
   private static syncInFlight: Promise<void> | null = null;
   private static lastSyncRunAt: number = 0;
+  private static lastFailureAt: number = 0;
 
   /**
    * Trigger a non-blocking background reminder sync if at least `minIntervalMs` has elapsed.
@@ -267,6 +268,9 @@ export class ReminderService {
     if (this.syncInFlight) {
       return this.syncInFlight;
     }
+    if (Date.now() - this.lastFailureAt < 120_000) {
+      return;
+    }
 
     this.syncInFlight = (async () => {
       const startedAt = Date.now();
@@ -337,6 +341,9 @@ export class ReminderService {
         if (elapsed > 1500) {
           console.log(`[ReminderScheduler] Sync completed in ${elapsed}ms`);
         }
+      } catch (err: any) {
+        this.lastFailureAt = Date.now();
+        throw err;
       } finally {
         this.syncInFlight = null;
       }

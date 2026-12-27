@@ -145,7 +145,7 @@ class ERPDataStore {
   private state: DatabaseState;
   private lockPromise: Promise<void> = Promise.resolve();
   private lastMtime: number = 0;
-  private syncInFlightByKey: Map<string, Promise<void>> = new Map();
+  private sliceInFlight: Map<keyof DatabaseState, Promise<void>> = new Map();
   private sliceLastSyncedAt: Partial<Record<keyof DatabaseState, number>> = {};
   private sliceUpdatedAt: Partial<Record<keyof DatabaseState, string>> = {};
   private loadedSlices: Set<keyof DatabaseState> = new Set();
@@ -357,20 +357,40 @@ class ERPDataStore {
         ? Array.from(new Set(requiredSlices))
         : [...STATE_KEYS];
 
-    // Always verify per-slice updated_at in PostgreSQL so cross-device / cross-lambda writes
-    // are immediately visible on every read (only downloads payload when updated_at changed).
-    const inflightKey =
-      requiredSlices && requiredSlices.length > 0
-        ? [...targetSlices].sort().join(',')
-        : '__ALL__';
+    const ttlMs = process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME ? 3_000 : 15_000;
+    const nowMs = Date.now();
 
-    const existing = this.syncInFlightByKey.get(inflightKey);
-    if (existing) {
-      return existing;
+    // 1. Collect any already in-flight per-slice sync promises
+    const pendingInFlight: Promise<void>[] = [];
+    const slicesToCheck: (keyof DatabaseState)[] = [];
+
+    for (const s of targetSlices) {
+      const existing = this.sliceInFlight.get(s);
+      if (existing) {
+        pendingInFlight.push(existing);
+        continue;
+      }
+      if (
+        !force &&
+        this.loadedSlices.has(s) &&
+        nowMs - (this.sliceLastSyncedAt[s] || 0) < ttlMs
+      ) {
+        continue;
+      }
+      slicesToCheck.push(s);
     }
 
-    const syncPromise = (async () => {
+    if (slicesToCheck.length === 0) {
+      if (pendingInFlight.length > 0) {
+        await Promise.all(pendingInFlight);
+      }
+      return;
+    }
+
+    let batchPromise!: Promise<void>;
+    batchPromise = (async () => {
       const startedAt = Date.now();
+      let retryCount = 0;
       try {
         const { isPostgresEnabled, getDbPool, ensureErpStateTable, isTransientDbError } = await import('./postgres');
         if (!isPostgresEnabled()) {
@@ -383,11 +403,13 @@ class ERPDataStore {
           const pool = getDbPool();
           await this.ensureSlicesInitialized(pool);
 
-          const targetDbKeys = targetSlices.map((s) => `${SLICE_PREFIX}${s}`);
+          const metaStarted = Date.now();
+          const targetDbKeys = slicesToCheck.map((s) => `${SLICE_PREFIX}${s}`);
           const metaRes = await pool.query(
             `SELECT key, updated_at FROM erp_state_sync WHERE key = ANY($1)`,
             [targetDbKeys]
           );
+          const metaMs = Date.now() - metaStarted;
 
           const dbMetaBySlice = new Map<keyof DatabaseState, string | null>();
           for (const row of metaRes.rows) {
@@ -400,7 +422,7 @@ class ERPDataStore {
 
           const staleDbKeys: string[] = [];
           const missingSeedSlices: (keyof DatabaseState)[] = [];
-          for (const s of targetSlices) {
+          for (const s of slicesToCheck) {
             if (!dbMetaBySlice.has(s)) {
               missingSeedSlices.push(s);
             } else {
@@ -425,29 +447,37 @@ class ERPDataStore {
           }
 
           if (staleDbKeys.length > 0) {
-            const rowsRes = await pool.query(
-              `SELECT key, payload, updated_at FROM erp_state_sync WHERE key = ANY($1)`,
-              [staleDbKeys]
-            );
-            for (const row of rowsRes.rows) {
-              const sliceName = String(row.key).slice(SLICE_PREFIX.length) as keyof DatabaseState;
-              (this.state as any)[sliceName] = this.normalizeSlice(sliceName, row.payload);
-              this.sliceUpdatedAt[sliceName] = row.updated_at
-                ? new Date(row.updated_at).toISOString()
-                : undefined;
-              this.loadedSlices.add(sliceName);
+            // Fetch stale slices individually to avoid one giant multi-MB query timing out
+            for (const dbKey of staleDbKeys) {
+              const sliceStarted = Date.now();
+              const rowsRes = await pool.query(
+                `SELECT key, payload, updated_at FROM erp_state_sync WHERE key = $1`,
+                [dbKey]
+              );
+              for (const row of rowsRes.rows) {
+                const sliceName = String(row.key).slice(SLICE_PREFIX.length) as keyof DatabaseState;
+                (this.state as any)[sliceName] = this.normalizeSlice(sliceName, row.payload);
+                this.sliceUpdatedAt[sliceName] = row.updated_at
+                  ? new Date(row.updated_at).toISOString()
+                  : undefined;
+                this.loadedSlices.add(sliceName);
+                const sliceMs = Date.now() - sliceStarted;
+                if (sliceMs > 1500) {
+                  console.warn(`[ERPDataStore] Slow slice download (${sliceName}): ${sliceMs}ms`);
+                }
+              }
             }
           }
 
           const syncedAt = Date.now();
-          for (const s of targetSlices) {
+          for (const s of slicesToCheck) {
             this.sliceLastSyncedAt[s] = syncedAt;
           }
 
           const elapsed = syncedAt - startedAt;
           if (elapsed > 1500) {
             console.warn(
-              `[ERPDataStore] Slow ensureSynced (${staleDbKeys.length} stale slices): ${elapsed}ms`
+              `[ERPDataStore] Slow ensureSynced (${staleDbKeys.length}/${slicesToCheck.length} stale, meta=${metaMs}ms, retries=${retryCount}): ${elapsed}ms`
             );
           }
         };
@@ -462,6 +492,7 @@ class ERPDataStore {
             msg.includes('econnreset') ||
             msg.includes('econnrefused');
           if (isConnDrop && isTransientDbError(firstErr)) {
+            retryCount += 1;
             await new Promise((r) => setTimeout(r, 300));
             await runSyncOnce();
           } else {
@@ -469,15 +500,25 @@ class ERPDataStore {
           }
         }
       } catch (err: any) {
-        console.error('[ERPDataStore] Failed to sync from Neon PostgreSQL:', err?.message || err);
+        console.error(
+          `[ERPDataStore] Failed to sync slices [${slicesToCheck.join(',')}] (retries=${retryCount}):`,
+          err?.message || err
+        );
         throw new Error('Database connection error while loading ERP records. Please retry.');
       } finally {
-        this.syncInFlightByKey.delete(inflightKey);
+        for (const s of slicesToCheck) {
+          if (this.sliceInFlight.get(s) === batchPromise) {
+            this.sliceInFlight.delete(s);
+          }
+        }
       }
     })();
 
-    this.syncInFlightByKey.set(inflightKey, syncPromise);
-    return syncPromise;
+    for (const s of slicesToCheck) {
+      this.sliceInFlight.set(s, batchPromise);
+    }
+
+    await Promise.all([...pendingInFlight, batchPromise]);
   }
 
   constructor() {
