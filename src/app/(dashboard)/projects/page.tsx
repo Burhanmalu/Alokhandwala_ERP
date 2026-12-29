@@ -222,10 +222,15 @@ function ProjectsListContent() {
     initialBalanceParam.toUpperCase() === 'OUTSTANDING'
       ? 'OUTSTANDING'
       : initialBalanceParam.toUpperCase() === 'ZERO'
-      ? 'ZERO'
-      : 'ALL'
+        ? 'ZERO'
+        : 'ALL'
   );
   const tableScrollRef = useRef<HTMLDivElement | null>(null);
+  const theadRef = useRef<HTMLTableSectionElement | null>(null);
+  const stickyHeaderScrollRef = useRef<HTMLDivElement | null>(null);
+  const [isHeaderStuck, setIsHeaderStuck] = useState(false);
+  const [stickyColWidths, setStickyColWidths] = useState<number[]>([]);
+  const [stickyTableWidth, setStickyTableWidth] = useState<number>(0);
   const [highlightedColumnKey, setHighlightedColumnKey] = useState<string | null>(null);
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -239,9 +244,11 @@ function ProjectsListContent() {
 
   const handleScrollToColumn = (colKey: string, thEl: HTMLElement | null) => {
     const container = tableScrollRef.current;
-    if (container && thEl) {
+    const realTh =
+      (theadRef.current?.querySelector(`th[data-col="${colKey}"]`) as HTMLElement | null) || thEl;
+    if (container && realTh) {
       const containerRect = container.getBoundingClientRect();
-      const thRect = thEl.getBoundingClientRect();
+      const thRect = realTh.getBoundingClientRect();
       const targetLeft = thRect.left - containerRect.left + container.scrollLeft - 12;
       container.scrollTo({
         left: Math.max(0, targetLeft),
@@ -258,12 +265,12 @@ function ProjectsListContent() {
     }, 1200);
   };
 
-  const getColumnHeaderProps = (colKey: string, label: string, baseClass: string) => {
+  const getColumnHeaderProps = (colKey: string, label: string, baseClass: string, isStickyClone = false) => {
     const isHighlighted = highlightedColumnKey === colKey;
     return {
-      'data-col': colKey,
+      'data-col': isStickyClone ? undefined : colKey,
       role: 'button' as const,
-      tabIndex: 0,
+      tabIndex: isStickyClone ? -1 : 0,
       title: `Scroll to ${label}`,
       onClick: (e: React.MouseEvent<HTMLTableCellElement>) => {
         handleScrollToColumn(colKey, e.currentTarget);
@@ -274,11 +281,10 @@ function ProjectsListContent() {
           handleScrollToColumn(colKey, e.currentTarget);
         }
       },
-      className: `${baseClass} cursor-pointer select-none transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8b5e34]/60 ${
-        isHighlighted
+      className: `${baseClass} cursor-pointer select-none transition-colors duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#8b5e34]/60 ${isHighlighted
           ? 'bg-[#eadbc4] text-[#24160c] shadow-[inset_0_-2px_0_0_#7c4a21]'
-          : 'hover:bg-[#f3eadc] hover:text-[#24160c]'
-      }`,
+          : 'bg-[#fbf9f5] hover:bg-[#f3eadc] hover:text-[#24160c]'
+        }`,
     };
   };
 
@@ -882,9 +888,9 @@ function ProjectsListContent() {
         disForFilter.totalUnits > 0
           ? disForFilter.allDismantled
           : p.dismantleStatus === 'COMPLETED' ||
-            p.status === 'CLOSED' ||
-            p.status === 'RETURNED_RECONCILIATION' ||
-            Boolean(p.actualDismantlingDate);
+          p.status === 'CLOSED' ||
+          p.status === 'RETURNED_RECONCILIATION' ||
+          Boolean(p.actualDismantlingDate);
       const effectiveColor = getEffectiveProjectColor(p, finForFilter.balance, dismantleDoneForFilter);
 
       if (colorFilters.length > 0 && !colorFilters.includes(effectiveColor)) return false;
@@ -1020,6 +1026,58 @@ function ProjectsListContent() {
     return filteredProjects.slice(startIndex, startIndex + PAGE_SIZE);
   }, [filteredProjects, currentPage]);
 
+  useEffect(() => {
+    const scrollContainer = tableScrollRef.current;
+    const thead = theadRef.current;
+    if (!scrollContainer || !thead) return;
+
+    const mainEl = scrollContainer.closest('main');
+
+    const measureWidths = () => {
+      const ths = Array.from(thead.querySelectorAll('th'));
+      if (ths.length === 0) return;
+      const widths = ths.map((th) => th.getBoundingClientRect().width);
+      const tableEl = thead.closest('table');
+      const totalWidth = tableEl ? tableEl.getBoundingClientRect().width : widths.reduce((a, b) => a + b, 0);
+      setStickyColWidths(widths);
+      setStickyTableWidth(totalWidth);
+    };
+
+    const updateStickyState = () => {
+      const parentTop = mainEl ? mainEl.getBoundingClientRect().top : 0;
+      const tableRect = scrollContainer.getBoundingClientRect();
+      const theadHeight = thead.getBoundingClientRect().height || 40;
+      const stuck = tableRect.top < parentTop && tableRect.bottom > parentTop + theadHeight;
+      setIsHeaderStuck((prev) => (prev === stuck ? prev : stuck));
+    };
+
+    measureWidths();
+    updateStickyState();
+
+    const resizeObserver = new ResizeObserver(() => {
+      measureWidths();
+      updateStickyState();
+    });
+    resizeObserver.observe(scrollContainer);
+    resizeObserver.observe(thead);
+
+    const scrollTarget: HTMLElement | Window = mainEl || window;
+    scrollTarget.addEventListener('scroll', updateStickyState, { passive: true });
+    window.addEventListener('resize', updateStickyState, { passive: true });
+
+    return () => {
+      resizeObserver.disconnect();
+      scrollTarget.removeEventListener('scroll', updateStickyState);
+      window.removeEventListener('resize', updateStickyState);
+    };
+  }, [isCancelledView, loading, filteredProjects.length, currentPage]);
+
+  useEffect(() => {
+    if (isHeaderStuck && stickyHeaderScrollRef.current && tableScrollRef.current) {
+      stickyHeaderScrollRef.current.scrollLeft = tableScrollRef.current.scrollLeft;
+    }
+  }, [isHeaderStuck]);
+
   const exportToCSV = () => {
     const headers = isCancelledView
       ? ['Project Code', 'Customer', 'Site', 'Supervisor', 'Status', 'Cancellation Date', 'Cancellation Reason', 'Cancelled By']
@@ -1137,8 +1195,8 @@ function ProjectsListContent() {
           type="button"
           onClick={() => setCurrentTab('ALL')}
           className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 text-xs font-bold border-b-2 transition -mb-[5px] cursor-pointer whitespace-nowrap min-h-[42px] ${!isCancelledView
-              ? 'border-[#8f6541] text-[#24160c] bg-white rounded-t-lg'
-              : 'border-transparent text-stone-600 hover:text-[#24160c] hover:bg-[#fbf9f5] rounded-t-lg'
+            ? 'border-[#8f6541] text-[#24160c] bg-white rounded-t-lg'
+            : 'border-transparent text-stone-600 hover:text-[#24160c] hover:bg-[#fbf9f5] rounded-t-lg'
             }`}
         >
           <FolderKanban className={`w-4 h-4 shrink-0 ${!isCancelledView ? 'text-[#8f6541]' : 'text-stone-400'}`} />
@@ -1154,8 +1212,8 @@ function ProjectsListContent() {
           type="button"
           onClick={() => setCurrentTab('CANCELLED')}
           className={`flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 px-2.5 sm:px-4 py-2.5 text-xs font-bold border-b-2 transition -mb-[5px] cursor-pointer whitespace-nowrap min-h-[42px] ${isCancelledView
-              ? 'border-rose-600 text-rose-900 bg-white rounded-t-lg'
-              : 'border-transparent text-stone-600 hover:text-rose-900 hover:bg-rose-50/50 rounded-t-lg'
+            ? 'border-rose-600 text-rose-900 bg-white rounded-t-lg'
+            : 'border-transparent text-stone-600 hover:text-rose-900 hover:bg-rose-50/50 rounded-t-lg'
             }`}
         >
           <Ban className={`w-4 h-4 shrink-0 ${isCancelledView ? 'text-rose-600' : 'text-stone-400'}`} />
@@ -1258,11 +1316,10 @@ function ProjectsListContent() {
                 const qs = params.toString();
                 router.replace(qs ? `/projects?${qs}` : '/projects', { scroll: false });
               }}
-              className={`shrink-0 whitespace-nowrap px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${
-                colorFilters.length === 0
+              className={`shrink-0 whitespace-nowrap px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${colorFilters.length === 0
                   ? 'bg-[#24160c] text-[#faf6ee] border-[#24160c]'
                   : 'bg-[#fbf9f5] text-stone-700 border-[#d6c7b2] hover:bg-[#f0e8db]'
-              }`}
+                }`}
             >
               All Projects ({statusCounts.ALL || 0})
             </button>
@@ -1281,7 +1338,7 @@ function ProjectsListContent() {
                     // Clear incompatible ACTIVE_RENTAL status filter when selecting GREEN or BLUE
                     const nextStatusFilters =
                       (col === 'GREEN' || col === 'BLUE') &&
-                      statusFilters.includes('ACTIVE_RENTAL')
+                        statusFilters.includes('ACTIVE_RENTAL')
                         ? []
                         : statusFilters;
                     if (nextStatusFilters !== statusFilters) {
@@ -1300,9 +1357,8 @@ function ProjectsListContent() {
                     const qs = params.toString();
                     router.replace(qs ? `/projects?${qs}` : '/projects', { scroll: false });
                   }}
-                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${
-                    isSelected ? meta.pillActive : meta.pillInactive
-                  }`}
+                  className={`shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 px-3 py-1.5 sm:px-2.5 sm:py-1 rounded-full text-xs sm:text-[11px] font-semibold border transition cursor-pointer ${isSelected ? meta.pillActive : meta.pillInactive
+                    }`}
                 >
                   <span className={`w-2 h-2 rounded-full shrink-0 ${isSelected ? 'bg-white' : meta.dotClass}`} />
                   <span>{meta.label}</span>
@@ -1330,18 +1386,16 @@ function ProjectsListContent() {
               )}
             </span>
             <ChevronDown
-              className={`w-4 h-4 text-[#8f6541] transition-transform duration-200 ${
-                advancedFiltersOpen ? 'rotate-180' : ''
-              }`}
+              className={`w-4 h-4 text-[#8f6541] transition-transform duration-200 ${advancedFiltersOpen ? 'rotate-180' : ''
+                }`}
             />
           </button>
         </div>
 
         {/* Dedicated Attribute Filters: Customer, Site, Supervisor, Balance, Installation Date, Sort By */}
         <div
-          className={`${
-            advancedFiltersOpen ? 'grid' : 'hidden md:grid'
-          } grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2.5 md:border-t border-[#f0e8db] text-xs`}
+          className={`${advancedFiltersOpen ? 'grid' : 'hidden md:grid'
+            } grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5 pt-2.5 md:border-t border-[#f0e8db] text-xs`}
         >
           <MultiSelectFilter
             label="Customer"
@@ -1434,7 +1488,7 @@ function ProjectsListContent() {
       )}
 
       {/* Projects Directory Container */}
-      <div className="md:bg-white md:rounded-lg md:border md:border-[#e8decb] md:shadow-2xs overflow-hidden">
+      <div className="md:bg-white md:rounded-lg md:border md:border-[#e8decb] md:shadow-2xs">
         {/* Mobile View (< 768px): Responsive Project Cards */}
         <div className="block md:hidden space-y-3">
           {loading ? (
@@ -1474,19 +1528,19 @@ function ProjectsListContent() {
                 disSummary.totalUnits > 0
                   ? disSummary.allDismantled
                   : p.dismantleStatus === 'COMPLETED' ||
-                    p.status === 'CLOSED' ||
-                    p.status === 'RETURNED_RECONCILIATION' ||
-                    Boolean(p.actualDismantlingDate);
+                  p.status === 'CLOSED' ||
+                  p.status === 'RETURNED_RECONCILIATION' ||
+                  Boolean(p.actualDismantlingDate);
               const effColor = getEffectiveProjectColor(p, fin.balance, isDismantleCompleted);
               const colorMeta = PROJECT_COLOR_META[effColor];
               const cardThemeClass =
                 effColor === 'GREEN'
                   ? 'bg-emerald-50/90 border-emerald-200'
                   : effColor === 'BLUE'
-                  ? 'bg-sky-50/90 border-sky-200'
-                  : effColor === 'RED'
-                  ? 'bg-rose-50/90 border-rose-200'
-                  : 'bg-white border-[#e5dac8]';
+                    ? 'bg-sky-50/90 border-sky-200'
+                    : effColor === 'RED'
+                      ? 'bg-rose-50/90 border-rose-200'
+                      : 'bg-white border-[#e5dac8]';
 
               return (
                 <div key={p.id} className={`rounded-xl border p-4 shadow-2xs space-y-3 ${cardThemeClass}`}>
@@ -1659,9 +1713,66 @@ function ProjectsListContent() {
         </div>
 
         {/* Desktop Table View */}
-        <div ref={tableScrollRef} className="hidden md:block overflow-x-auto">
+        <div className="hidden md:block sticky top-0 z-20 h-0 overflow-visible pointer-events-none">
+          {isHeaderStuck && stickyColWidths.length > 0 && (
+            <div
+              ref={stickyHeaderScrollRef}
+              className="overflow-hidden bg-[#fbf9f5] border-b border-[#e8decb] shadow-sm pointer-events-auto"
+            >
+              <table
+                className="text-left text-xs table-fixed"
+                style={{ width: stickyTableWidth > 0 ? `${stickyTableWidth}px` : '100%' }}
+              >
+                <colgroup>
+                  {stickyColWidths.map((w, idx) => (
+                    <col key={idx} style={{ width: `${w}px` }} />
+                  ))}
+                </colgroup>
+                <thead className="bg-[#fbf9f5] text-stone-600 uppercase tracking-wider text-[10px] font-semibold">
+                  {isCancelledView ? (
+                    <tr>
+                      <th className="px-4 py-3">Project ID</th>
+                      <th className="px-4 py-3">Customer & Site</th>
+                      <th className="px-4 py-3">Supervisor</th>
+                      <th className="px-4 py-3">Cancellation Date</th>
+                      <th className="px-4 py-3">Mandatory Cancellation Reason</th>
+                      <th className="px-4 py-3">Cancelled By</th>
+                      <th className="px-4 py-3 whitespace-nowrap text-center">Actions</th>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <th {...getColumnHeaderProps('projectId', 'Project ID', 'px-3 py-3 whitespace-nowrap', true)}>Project ID</th>
+                      <th {...getColumnHeaderProps('customerName', 'Customer Name', 'px-3 py-3 whitespace-nowrap', true)}>Customer Name</th>
+                      <th {...getColumnHeaderProps('siteName', 'Site Name', 'px-3 py-3 whitespace-nowrap', true)}>Site Name</th>
+                      <th {...getColumnHeaderProps('supervisor', 'Supervisor', 'px-3 py-3 whitespace-nowrap', true)}>Supervisor</th>
+                      <th {...getColumnHeaderProps('installationDate', 'Installation Date', 'px-3 py-3 whitespace-nowrap', true)}>Installation Date</th>
+                      <th {...getColumnHeaderProps('removalDate', 'Removal Date', 'px-3 py-3 whitespace-nowrap', true)}>Removal Date</th>
+                      <th {...getColumnHeaderProps('remainingDays', 'Remaining Days', 'px-3 py-3 whitespace-nowrap', true)}>Remaining Days</th>
+                      <th {...getColumnHeaderProps('status', 'Status', 'px-3 py-3 whitespace-nowrap', true)}>Status</th>
+                      <th {...getColumnHeaderProps('totalAmount', 'Total Amount', 'px-3 py-3 whitespace-nowrap text-right', true)}>Total Amount</th>
+                      <th {...getColumnHeaderProps('paymentReceived', 'Payment Received', 'px-3 py-3 whitespace-nowrap text-right', true)}>Payment Received</th>
+                      <th {...getColumnHeaderProps('balanceAmount', 'Balance Amount', 'px-3 py-3 whitespace-nowrap text-right', true)}>Balance Amount</th>
+                      <th {...getColumnHeaderProps('followUpDate', 'Follow-up Date', 'px-3 py-3 whitespace-nowrap', true)}>Follow-up Date</th>
+                      <th {...getColumnHeaderProps('actions', 'Actions', 'px-4 py-3 whitespace-nowrap text-center min-w-[220px] w-[220px]', true)}>Actions</th>
+                    </tr>
+                  )}
+                </thead>
+              </table>
+            </div>
+          )}
+        </div>
+
+        <div
+          ref={tableScrollRef}
+          onScroll={(e) => {
+            if (stickyHeaderScrollRef.current) {
+              stickyHeaderScrollRef.current.scrollLeft = e.currentTarget.scrollLeft;
+            }
+          }}
+          className="hidden md:block overflow-x-auto md:rounded-lg"
+        >
           <table className="w-full text-left text-xs">
-            <thead className="bg-[#fbf9f5] text-stone-600 uppercase tracking-wider text-[10px] font-semibold border-b border-[#e8decb]">
+            <thead ref={theadRef} className="bg-[#fbf9f5] text-stone-600 uppercase tracking-wider text-[10px] font-semibold border-b border-[#e8decb]">
               {isCancelledView ? (
                 <tr>
                   <th className="px-4 py-3">Project ID</th>
@@ -1797,20 +1908,20 @@ function ProjectsListContent() {
                     disSummary.totalUnits > 0
                       ? disSummary.allDismantled
                       : p.dismantleStatus === 'COMPLETED' ||
-                        p.status === 'CLOSED' ||
-                        p.status === 'RETURNED_RECONCILIATION' ||
-                        Boolean(p.actualDismantlingDate);
+                      p.status === 'CLOSED' ||
+                      p.status === 'RETURNED_RECONCILIATION' ||
+                      Boolean(p.actualDismantlingDate);
                   const effColor = getEffectiveProjectColor(p, fin.balance, isDismantleCompleted);
                   const colorMeta = PROJECT_COLOR_META[effColor];
                   const rowHighlightClass = p.projectColor
                     ? colorMeta.rowClass
                     : disSummary.hasDismantledWithBalance
-                    ? 'bg-rose-50/85 hover:bg-rose-100/80'
-                    : isDismantleCompleted
-                    ? fin.balance > 0
                       ? 'bg-rose-50/85 hover:bg-rose-100/80'
-                      : 'bg-emerald-50/85 hover:bg-emerald-100/80'
-                    : 'hover:bg-[#fcfbf9]';
+                      : isDismantleCompleted
+                        ? fin.balance > 0
+                          ? 'bg-rose-50/85 hover:bg-rose-100/80'
+                          : 'bg-emerald-50/85 hover:bg-emerald-100/80'
+                        : 'hover:bg-[#fcfbf9]';
 
                   return (
                     <tr key={p.id} className={`${rowHighlightClass} transition`}>
@@ -1891,8 +2002,8 @@ function ProjectsListContent() {
                           return (
                             <span
                               className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded text-[11px] border ${remInfo.severity === 'danger' || remInfo.severity === 'overdue'
-                                  ? 'font-bold shadow-2xs'
-                                  : 'font-semibold'
+                                ? 'font-bold shadow-2xs'
+                                : 'font-semibold'
                                 } ${remInfo.badgeClass}`}
                               title={
                                 remInfo.isAlert
@@ -1953,8 +2064,8 @@ function ProjectsListContent() {
                               <div className="flex items-center gap-1.5">
                                 <span
                                   className={`inline-flex items-center gap-1 font-semibold ${fStatus.isOverdue || fStatus.isDueToday
-                                      ? 'text-rose-700'
-                                      : 'text-[#714f36]'
+                                    ? 'text-rose-700'
+                                    : 'text-[#714f36]'
                                     }`}
                                 >
                                   <Bell className={`w-3 h-3 shrink-0 ${fStatus.isOverdue || fStatus.isDueToday ? 'text-rose-600' : ''}`} />
@@ -2044,11 +2155,10 @@ function ProjectsListContent() {
                 type="button"
                 disabled={currentPage <= 1}
                 onClick={() => setCurrentPage(p => Math.max(1, p - 1))}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition shadow-2xs ${
-                  currentPage <= 1
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition shadow-2xs ${currentPage <= 1
                     ? 'bg-[#faf6ee] text-[#b09b88] border-[#e8decb] cursor-not-allowed opacity-50'
                     : 'bg-white text-[#4d301c] border-[#d8c8b4] hover:bg-[#faf6ee] hover:text-[#24160c] cursor-pointer'
-                }`}
+                  }`}
                 title="Previous Page"
               >
                 <ChevronLeft className="w-3.5 h-3.5" />
@@ -2071,11 +2181,10 @@ function ProjectsListContent() {
                       key={`page-${pageNum}`}
                       type="button"
                       onClick={() => setCurrentPage(pageNum as number)}
-                      className={`min-w-[30px] h-[30px] text-xs font-mono font-bold rounded-md transition flex items-center justify-center cursor-pointer shadow-2xs ${
-                        isSelected
+                      className={`min-w-[30px] h-[30px] text-xs font-mono font-bold rounded-md transition flex items-center justify-center cursor-pointer shadow-2xs ${isSelected
                           ? 'bg-[#24150c] text-white border border-[#24150c] shadow-xs'
                           : 'bg-white text-[#4d301c] border border-[#d8c8b4] hover:bg-[#faf6ee] hover:text-[#24160c]'
-                      }`}
+                        }`}
                       title={`Page ${pageNum}`}
                     >
                       {pageNum}
@@ -2089,11 +2198,10 @@ function ProjectsListContent() {
                 type="button"
                 disabled={currentPage >= totalPages}
                 onClick={() => setCurrentPage(p => Math.min(totalPages, p + 1))}
-                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition shadow-2xs ${
-                  currentPage >= totalPages
+                className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded-md border transition shadow-2xs ${currentPage >= totalPages
                     ? 'bg-[#faf6ee] text-[#b09b88] border-[#e8decb] cursor-not-allowed opacity-50'
                     : 'bg-white text-[#4d301c] border-[#d8c8b4] hover:bg-[#faf6ee] hover:text-[#24160c] cursor-pointer'
-                }`}
+                  }`}
                 title="Next Page"
               >
                 <span>Next</span>
